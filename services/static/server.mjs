@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
 
+import { legacyTarget } from './legacy.mjs'
 import { resolveFile } from './resolve.mjs'
 
 const ROOT = process.env.DD_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -89,6 +90,11 @@ async function handle(req, res, { dir, preview }) {
   let status = 200
   let found = await resolveFile(root, url.pathname)
   if (!found) {
+    const moved = await legacyTarget(root, url.pathname)
+    if (moved) {
+      res.writeHead(moved.status, { Location: moved.to + url.search, 'Cache-Control': 'no-cache' }).end()
+      return
+    }
     status = 404
     found = await resolveFile(root, '/404.html')
     if (!found) {
