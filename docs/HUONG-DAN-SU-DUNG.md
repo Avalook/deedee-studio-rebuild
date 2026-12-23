@@ -11,6 +11,14 @@ Dành cho người sửa web. Không cần biết code.
 - **Đăng website**: đưa mọi nội dung đã duyệt lên, cả của người khác. Thường dưới một phút.
 - Đăng lỗi thì web đang chạy vẫn giữ nguyên.
 
+Tên nút khác nhau một chút tuỳ chỗ:
+
+| Việc | Trong trình kéo thả | Trong Dự án, Bài viết… |
+|---|---|---|
+| Lưu nháp | **Lưu nháp** | **Lưu bản nháp** |
+| Duyệt | **Lưu & duyệt đăng** | **Xuất bản tài liệu** |
+| Đưa lên web | **Đăng website** | Về màn hình đầu, bấm **Đăng website** |
+
 ## Muốn sửa gì thì vào đâu
 
 Đăng nhập trang quản trị, tất cả nằm ngay màn hình đầu.
@@ -41,7 +49,7 @@ Dành cho người sửa web. Không cần biết code.
 
 ## Tiếng Anh
 
-- Bấm **Bản dịch EN**: bên trái là chữ Việt, bên phải điền chữ Anh. Bố cục dùng chung, không phải dựng lại trang.
+- Bấm **Bản dịch EN**: bên trái là chữ Việt, bên phải điền chữ Anh. Xong bấm **Ghi bản dịch**, rồi lưu trang. Bố cục dùng chung, không phải dựng lại trang.
 - Sửa chữ Việt rồi mà bản Anh còn cũ thì màn này báo.
 - Để trống bản Anh thì trang tiếng Anh hiện chữ Việt.
 - **Tách bố cục EN**: chỉ dùng khi trang tiếng Anh cần bố cục khác hẳn. Tách rồi thì phải sửa hai nơi.
@@ -49,20 +57,20 @@ Dành cho người sửa web. Không cần biết code.
 
 ## Tạo trang mới
 
-Màn hình đầu → **Tạo trang mới** → đặt tên và đường dẫn. Muốn trang hiện trên menu thì thêm vào **Cài đặt website**.
+Màn hình đầu → **Tạo trang mới** → đặt tên. Đường dẫn tự lấy theo tên. Muốn trang hiện trên menu thì thêm vào **Cài đặt website**.
 
 ## Lỡ tay thì sao
 
 | Chuyện xảy ra | Cách gỡ |
 |---|---|
 | Vừa sửa sai | **Hoàn tác** |
-| Sai nhưng đã lưu | **Phiên bản** → chọn bản trước đó → lưu lại |
+| Sai nhưng đã lưu | **Phiên bản** → **Khôi phục** ở bản trước đó. Bản này thành nháp, muốn lên web thì duyệt và đăng như thường |
 | Sai và đã lên web | Màn hình đầu, bảng **Đăng website** → **Quay lại bản này**. Rồi mới từ từ sửa nội dung |
-| Trình duyệt tắt giữa chừng | Mở lại trang, bấm lấy lại bản chưa lưu |
+| Trình duyệt tắt giữa chừng | Mở lại trang trên cùng máy, bấm **Lấy lại bản chưa lưu** |
 | Báo có người khác vừa lưu | Tải lại trang rồi sửa tiếp, để không đè lên bài của họ |
 | Báo link không dẫn tới trang nào | Sửa link đó trước, nếu không lần đăng sẽ dừng |
 
-"Quay lại bản này" chỉ đổi web đang hiện. Nội dung trong trang quản trị vẫn là bản mới, nên lần đăng sau sẽ lên bản mới.
+Nút "Quay lại bản này" chỉ hiện ở vài lần đăng gần nhất còn giữ (trên Mac: 3 bản, tính cả bản đang chạy). Nó chỉ đổi web đang hiện. Nội dung trong trang quản trị vẫn là bản mới, nên lần đăng sau sẽ lên bản mới.
 
 ## Ai làm được gì
 
@@ -70,7 +78,7 @@ Màn hình đầu → **Tạo trang mới** → đặt tên và đường dẫn.
 |---|---|---|---|---|
 | Quản trị | Có | Có | Có | Có |
 | Biên tập | Có | Khi được cấp quyền đăng | Có | Không |
-| Thiết kế | Có | Không | Không | Không |
+| Thiết kế | Chỉ trang và cài đặt website | Không | Không | Không |
 
 ## Hai chỗ không sửa bằng kéo thả
 

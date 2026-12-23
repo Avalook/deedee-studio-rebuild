@@ -11,6 +11,7 @@ type Release = {
   pageCount?: number
   error?: string
   createdAt: string
+  kept: boolean
 }
 type PageRow = { id: string; kind: string; title?: string; slug?: string; _status?: string }
 type Status = {
@@ -182,7 +183,7 @@ export function PublishPanel() {
               </td>
               <td>{r.durationMs != null ? `${(r.durationMs / 1000).toFixed(1)} giây` : ''}</td>
               <td>
-                {data.canPublish && r.action === 'publish' && r.status === 'superseded' && (
+                {data.canPublish && r.action === 'publish' && r.status === 'superseded' && r.kept && (
                   <Button
                     buttonStyle="secondary"
                     size="small"

@@ -134,7 +134,7 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
   const pickDone = useRef<((id: string) => void) | null>(null)
   const ctx = useRef<Ctx>({ snapshot, locale: 'vi', editing: false })
   const backupKey = `dd-unsaved-design-${page.id}`
-  /** Work that a failed save left in this browser, waiting to be brought back. */
+  /** Work left in this browser by a failed save or a closed window, waiting to be brought back. */
   const [recoverable, setRecoverable] = useState<{ locale: Locale; project: any; at: string } | null>(null)
   useEffect(() => {
     try {
@@ -312,6 +312,21 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
     }
   }
 
+  // A crash or a closed browser must not cost the work: unsaved changes are kept in this browser every few seconds.
+  // A backup still waiting for an answer is not overwritten.
+  useEffect(() => {
+    if (recoverable) return
+    const timer = setInterval(() => {
+      if (!dirty.current || !editorRef.current) return
+      try {
+        localStorage.setItem(backupKey, JSON.stringify({ locale, project: editorRef.current.getProjectData(), at: new Date().toISOString() }))
+      } catch {
+        // The browser's storage is full or off: saving still works.
+      }
+    }, 4000)
+    return () => clearInterval(timer)
+  }, [recoverable, locale, backupKey])
+
   const changeHeader = (value: string) => {
     const editor = editorRef.current!
     editor.getWrapper()!.addAttributes({ [HEADER_ATTR]: headerOf(value) })
@@ -464,6 +479,7 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
     const json = await res.json()
     if (!res.ok) return setNote({ bad: true, text: json.message ?? 'Không khôi phục được.' })
     dirty.current = false
+    if (!recoverable) localStorage.removeItem(backupKey)
     window.location.reload()
   }
 
@@ -502,7 +518,12 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
         {button('Bản liên kết', linkedCopy)}
         {button('Hoàn tác', () => editorRef.current?.UndoManager.undo())}
         {button('Làm lại', () => editorRef.current?.UndoManager.redo())}
-        {recoverable && button('Lấy lại bản chưa lưu', recover)}
+        {recoverable && button(`Lấy lại bản chưa lưu (${time(recoverable.at)})`, recover)}
+        {recoverable && button('Bỏ bản đó', () => {
+          if (!window.confirm('Bỏ hẳn bản chưa lưu? Không lấy lại được nữa.')) return
+          localStorage.removeItem(backupKey)
+          setRecoverable(null)
+        })}
         <button type="button" onClick={showVersions}>Phiên bản</button>
         {button('Lưu nháp', () => save(false), busy)}
         {userCanPublish && button('Lưu & duyệt đăng', () => save(true), busy)}

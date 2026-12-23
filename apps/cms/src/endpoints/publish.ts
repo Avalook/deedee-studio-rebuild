@@ -1,6 +1,9 @@
+import { existsSync } from 'fs'
+import path from 'path'
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 
 import { canPublish } from '../access'
+import { VAR_DIR } from '../paths'
 import { busyId, previewToken, startJob, type Action } from '../lib/publisher'
 import { buildSnapshot } from '../lib/snapshot'
 
@@ -84,6 +87,8 @@ export const publishEndpoints: Endpoint[] = [
           pageCount: r.pageCount,
           error: r.error,
           createdAt: r.createdAt,
+          // Old copies are cleared from the disk: only these can be brought back.
+          kept: existsSync(path.join(VAR_DIR,'releases', String(r.id), 'ok')),
         })),
       })
     },
