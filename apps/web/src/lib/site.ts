@@ -7,6 +7,7 @@ import { Render } from '@puckeditor/core/rsc'
 import { migrateLayout, puckConfig, shield, type Ctx } from '@dd/ui'
 import { renderDesignPage } from '@dd/ui/grapes'
 import type { Locale, Localized, Page, Snapshot } from '@dd/ui/types'
+import archives from '../data/archives.json'
 
 export function loadSnapshot(): Snapshot {
   const file = resolve(process.env.SNAPSHOT || 'fixtures/snapshot.json')
@@ -69,6 +70,22 @@ export function routes(snapshot: Snapshot): Route[] {
       add({ vi: `post/${p.slug.vi}`, en: `post/${p.slug.en || p.slug.vi}` }, postPage, (l) => ({
         currentPostId: p.id, title: pick(p.seo?.title, l) || titled(pick(p.title, l)), description: pick(p.seo?.description, l) || pick(p.excerpt, l), imageId: p.seo?.imageId || p.coverId,
       }), locales(p))
+    }
+  }
+  // Old category and tag addresses: the news page's card grid, limited to the posts that page used to list.
+  const news = snapshot.pages.find((p) => p.slug.vi === 'news')
+  const cards = news?.layout?.content.find((b) => b.type === 'NewsList')
+  if (news && cards) {
+    const known = new Set(snapshot.posts.map((p) => p.id))
+    for (const archive of archives) {
+      const posts = archive.posts.filter((id) => known.has(id))
+      if (!posts.length) continue
+      const locale: Locale = archive.path.startsWith('en/') ? 'en' : 'vi'
+      const rest = archive.path.replace(/^en\//, '')
+      const heading = { vi: archive.title, en: archive.title }
+      const block = { ...cards, props: { ...cards.props, titleBig: heading, source: 'ids', posts: posts.map((ref) => ({ ref })), count: '12', loadMore: true } }
+      const page = { ...news, layout: { ...news.layout!, content: [block] } }
+      add({ vi: rest, en: rest }, page, () => ({ title: titled(archive.title), description: '' }), [locale])
     }
   }
   return out

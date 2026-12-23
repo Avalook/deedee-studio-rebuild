@@ -14,11 +14,13 @@ for (const line of readFileSync(csv, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n
 const counts = { page: 0, redirect: 0, missing: 0 }
 const missing = []
 for (const p of paths) {
-  const res = await fetch(origin + p.split('/').map(encodeURIComponent).join('/'), { redirect: 'manual' })
+  // A staging site asks for the shared password; fetch refuses it inside the address.
+  const headers = process.env.SITE_PASS ? { Authorization: `Basic ${Buffer.from(`deedee:${process.env.SITE_PASS}`).toString('base64')}` } : {}
+  const res = await fetch(origin + p.split('/').map(encodeURIComponent).join('/'), { redirect: 'manual', headers })
   let kind = 'missing'
   if (res.status === 200) kind = 'page'
   else if (res.status === 301 || res.status === 302) {
-    const next = await fetch(new URL(res.headers.get('location'), origin), { redirect: 'manual' })
+    const next = await fetch(new URL(res.headers.get('location'), origin), { redirect: 'manual', headers })
     if (next.status === 200) kind = 'redirect'
   }
   counts[kind]++

@@ -1,0 +1,42 @@
+{
+	auto_https off
+	admin off
+}
+
+(private) {
+	header X-Robots-Tag "noindex, nofollow"
+	respond /robots.txt "User-agent: *
+Disallow: /
+" 200
+}
+
+# Website. Same shared name and password as on a server: a tunnel address is public.
+:8081 {
+	route {
+		import private
+		basic_auth {
+			{$SITE_USER} {$SITE_PASSWORD_HASH}
+		}
+		# Behind the tunnel the visitor's address is in this header; without it each visitor shares one limit.
+		@forms path /contact /submit
+		reverse_proxy @forms forms:4410 {
+			header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
+		}
+		reverse_proxy static:4400
+	}
+}
+
+# Admin app.
+:8082 {
+	route {
+		import private
+		respond /api/users/first-register* 403
+		reverse_proxy cms:3000
+	}
+}
+
+# Draft preview (token handed out by the admin app).
+:8083 {
+	import private
+	reverse_proxy static:4401
+}

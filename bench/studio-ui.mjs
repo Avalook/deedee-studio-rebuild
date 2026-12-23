@@ -302,7 +302,9 @@ await step('Duyệt và đăng: trang công khai đúng nội dung, không kèm 
     if (release.status === 'live') break
     await new Promise((r) => setTimeout(r, 2000))
   }
-  const visitor = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  // A staging site asks for the shared password.
+  const httpCredentials = process.env.SITE_PASS ? { username: 'deedee', password: process.env.SITE_PASS } : undefined
+  const visitor = await browser.newPage({ viewport: { width: 1280, height: 900 }, httpCredentials })
   const requests = []
   visitor.on('request', (r) => requests.push(r.url()))
   await visitor.goto(`${SITE}/${slug}/`, { waitUntil: 'networkidle' })

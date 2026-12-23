@@ -6,6 +6,10 @@ dist
 .env
 .env.local
 deploy/.current
+apps/web/.out*
+deploy/.run
+deploy/*.local.txt
+deploy/allowed-mails.txt
 backups
 /var
 /var-*

@@ -1,6 +1,17 @@
 # Môi trường staging
 
-Chưa chạy trên máy chủ nào. Chưa build thử image Docker. Không đụng deedeestudio.net và DNS của nó.
+Chưa chạy trên máy chủ nào (image đã build và chạy trên Mac, ARM64). Không đụng deedeestudio.net và DNS của nó.
+
+## Chạy trên Mac (không cần máy chủ)
+
+Nhấp đúp `Start-DeeDee.command`, `Stop-DeeDee.command`, `Status-DeeDee.command` ở thư mục gốc.
+
+- Lần đầu: nạp nội dung từ repo M1.2 trên cùng máy, tự sinh mật khẩu mới, đăng web. Mật khẩu nằm ở
+  `deploy/site-password.local.txt` (vào web) và `deploy/ACCOUNTS.local.txt` (quản trị). Hai tệp này không lên Git.
+- Tắt và bật lại không mất dữ liệu (nằm trong volume Docker). Đừng chạy `docker compose down -v`: lệnh đó xoá dữ liệu.
+- Ra Internet: ghi mỗi email được phép vào một dòng trong `deploy/allowed-mails.txt`; cần `cloudflared` từ 2026.9.3.
+  Thiếu một trong hai thì chỉ chạy trên máy. Địa chỉ tunnel đổi sau mỗi lần Start. Phần tunnel chưa chạy thử lần nào.
+- Kiểm tra: `node bench/staging-check.mjs` (khi stack đang chạy) và `deploy/ci-local.sh` (thay GitHub Actions).
 
 ## Cần có
 

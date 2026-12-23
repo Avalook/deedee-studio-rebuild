@@ -2,6 +2,10 @@
 **/.next
 **/dist
 **/.astro
+**/.out*
+deploy/.run
+deploy/*.local.txt
+deploy/allowed-mails.txt
 **/.env
 **/.env.*
 var

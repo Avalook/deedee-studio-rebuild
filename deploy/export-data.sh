@@ -6,5 +6,5 @@ set -euo pipefail
 db=$1 var=$2 out=$3
 mkdir -p "$out"
 docker exec deedee_poc_db pg_dump -U poc --no-owner "$db" | gzip >"$out/content.sql.gz"
-tar -czf "$out/media.tar.gz" -C "$var" media
+COPYFILE_DISABLE=1 tar -czf "$out/media.tar.gz" -C "$var" media
 ls -lh "$out"

@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
 import {
   copyFile,
+  cp,
   mkdir,
   open,
   readFile,
@@ -123,7 +124,13 @@ async function build(mode, id) {
     throw new Error('Snapshot chứa bản nháp, không được đăng.')
   }
   await rm(site, { recursive: true, force: true })
-  await astroBuild(snapshotFile, site)
+  // Astro renames its own temporary files into the output folder, which fails across file systems (a Docker
+  // volume is one). So it builds next to its sources and the result is copied over.
+  const work = path.join(ROOT, 'apps/web', `.out-${path.basename(path.dirname(site))}`)
+  await rm(work, { recursive: true, force: true })
+  await astroBuild(snapshotFile, work)
+  await cp(work, site, { recursive: true })
+  await rm(work, { recursive: true, force: true })
   if (!(await stat(site).catch(() => null))?.isDirectory()) throw new Error('Build không tạo ra thư mục site.')
   await copyMedia(snapshot, site)
 
