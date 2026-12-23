@@ -151,7 +151,19 @@ async function build(mode, id) {
       if (old !== id) await rm(path.join(builds, old), { recursive: true, force: true })
     }
   }
+  if (mode === 'publish') await prune(id)
   return { pages: routes.length }
+}
+
+/** Old releases fill a small server's disk. Keep the newest ones (release ids sort by time) to roll back to. */
+async function prune(current) {
+  const keep = Number(process.env.KEEP_RELEASES || 0)
+  if (!keep) return
+  const releases = path.join(VAR, 'releases')
+  const ids = (await readdir(releases)).sort().reverse()
+  for (const old of ids.slice(Math.max(keep, 2))) {
+    if (old !== current) await rm(path.join(releases, old), { recursive: true, force: true })
+  }
 }
 
 async function rollback(id) {

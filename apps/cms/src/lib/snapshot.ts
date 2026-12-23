@@ -118,7 +118,8 @@ export async function buildSnapshot(
         fontHeading: s.tokens?.fontHeading ?? '',
         fontBody: s.tokens?.fontBody ?? '',
       },
-      formEndpoint: s.formEndpoint ?? '',
+      // A server sets this once; the address typed in the settings is for local instances.
+      formEndpoint: process.env.FORM_ENDPOINT || (s.formEndpoint ?? ''),
     },
     projects: (await all('projects', 'order')).map((p) => ({
       id: p.id,

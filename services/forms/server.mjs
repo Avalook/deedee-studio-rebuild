@@ -106,7 +106,9 @@ async function handle(req, res) {
     return reply(415, { ok: false, error: 'content_type' })
 
   // The socket address only: forwarded headers are client-controlled without a trusted proxy.
-  if (limited(req.socket.remoteAddress)) {
+  // Behind our own proxy (TRUST_PROXY=1) the last forwarded address is the visitor; the proxy appends it.
+  const forwarded = process.env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim()
+  if (limited(forwarded || req.socket.remoteAddress)) {
     headers['Retry-After'] = String(WINDOW_MS / 1000)
     return reply(429, { ok: false, error: 'rate_limited' })
   }

@@ -5,6 +5,8 @@ dist
 .astro
 .env
 .env.local
+deploy/.current
+backups
 /var
 /var-*
 *.log

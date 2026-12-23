@@ -73,8 +73,9 @@ export const publishEndpoints: Endpoint[] = [
       return Response.json({
         busy,
         canPublish: canPublish(req.user),
-        previewUrl: `http://localhost:${process.env.PREVIEW_PORT || 4501}/?token=${token}`,
-        siteUrl: `http://localhost:${process.env.STATIC_PORT || 4500}/`,
+        // On a server these are public addresses; locally they are ports on this machine.
+        previewUrl: `${process.env.PREVIEW_URL || `http://localhost:${process.env.PREVIEW_PORT || 4501}`}/?token=${token}`,
+        siteUrl: `${process.env.SITE_URL || `http://localhost:${process.env.STATIC_PORT || 4500}`}/`,
         releases: docs.map((r: any) => ({
           id: r.id,
           action: r.action,

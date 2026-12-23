@@ -1,0 +1,31 @@
+(private) {
+	header X-Robots-Tag "noindex, nofollow"
+	respond /robots.txt "User-agent: *
+Disallow: /
+" 200
+}
+
+{$SITE_HOST} {
+	route {
+		import private
+		# Staging is for the team only.
+		basic_auth {
+			{$SITE_USER} {$SITE_PASSWORD_HASH}
+		}
+		reverse_proxy /contact forms:4410
+		reverse_proxy /submit forms:4410
+		reverse_proxy static:4400
+	}
+}
+
+# Draft preview: the static server asks for the token the admin app hands out.
+{$PREVIEW_HOST} {
+	import private
+	reverse_proxy static:4401
+}
+
+# The admin app has its own accounts and login lockout.
+{$ADMIN_HOST} {
+	import private
+	reverse_proxy cms:3000
+}

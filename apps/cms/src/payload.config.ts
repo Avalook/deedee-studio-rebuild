@@ -17,7 +17,9 @@ import { Settings } from './globals/Settings'
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 const cmsPort = process.env.CMS_PORT || '3500'
-const origins = [`http://localhost:${cmsPort}`, `http://127.0.0.1:${cmsPort}`]
+// PUBLIC_CMS_URL is the address people type on a server, e.g. https://admin.example.
+const publicUrl = process.env.PUBLIC_CMS_URL
+const origins = publicUrl ? [publicUrl] : [`http://localhost:${cmsPort}`, `http://127.0.0.1:${cmsPort}`]
 
 export default buildConfig({
   admin: {

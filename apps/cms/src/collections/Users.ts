@@ -13,7 +13,12 @@ export const Users: CollectionConfig = {
   slug: 'users',
   labels: { singular: 'Người dùng', plural: 'Người dùng' },
   admin: { useAsTitle: 'email' },
-  auth: { maxLoginAttempts: 10, lockTime: 10 * 60 * 1000 },
+  auth: {
+    maxLoginAttempts: 10,
+    lockTime: 10 * 60 * 1000,
+    // Over HTTPS the login cookie must never travel in clear text.
+    cookies: { secure: Boolean(process.env.PUBLIC_CMS_URL?.startsWith('https://')), sameSite: 'Lax' },
+  },
   access: {
     admin: ({ req }) => Boolean(req.user),
     create: isAdmin,

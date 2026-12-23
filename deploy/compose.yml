@@ -1,0 +1,81 @@
+# Staging stack. Nothing here touches deedeestudio.net or its DNS.
+#   cd deploy && cp .env.example .env && (fill it in) && ./deploy.sh
+name: deedee-staging
+
+x-app: &app
+  image: deedee-staging:${RELEASE_TAG:-latest}
+  restart: unless-stopped
+  environment: &env
+    DD_ROOT: /app
+    DD_VAR: /app/var
+    DATABASE_URL: postgres://poc:${DB_PASSWORD:?}@db:5432/deedee
+    FORMS_DATABASE_URL: postgres://poc:${DB_PASSWORD:?}@db:5432/deedee_forms
+    PAYLOAD_SECRET: ${PAYLOAD_SECRET:?}
+    PUBLIC_CMS_URL: https://${ADMIN_HOST:?}
+    SITE_URL: https://${SITE_HOST:?}
+    PREVIEW_URL: https://${PREVIEW_HOST:?}
+    FORM_ENDPOINT: https://${SITE_HOST:?}/contact
+    FORMS_ORIGINS: https://${SITE_HOST:?}
+    FORMS_HOST: 0.0.0.0
+    STATIC_HOST: 0.0.0.0
+    TRUST_PROXY: '1'
+    KEEP_RELEASES: ${KEEP_RELEASES:-5}
+    COOKIE_PREFIX: payload-staging
+  volumes:
+    - var:/app/var
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: poc
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      POSTGRES_DB: deedee
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'poc', '-d', 'deedee']
+      interval: 5s
+      retries: 30
+
+  cms:
+    <<: *app
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    working_dir: /app/apps/cms
+    command: sh -c "pnpm payload migrate && pnpm exec next start -p 3000"
+
+  static:
+    <<: *app
+    command: node services/static/server.mjs
+
+  forms:
+    <<: *app
+    command: node services/forms/server.mjs
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    environment:
+      SITE_HOST: ${SITE_HOST:?}
+      ADMIN_HOST: ${ADMIN_HOST:?}
+      PREVIEW_HOST: ${PREVIEW_HOST:?}
+      SITE_USER: ${SITE_USER:?}
+      # A bcrypt hash made with: docker run --rm caddy:2-alpine caddy hash-password
+      SITE_PASSWORD_HASH: ${SITE_PASSWORD_HASH:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [cms, static, forms]
+
+volumes:
+  db:
+  var:
+  caddy:
