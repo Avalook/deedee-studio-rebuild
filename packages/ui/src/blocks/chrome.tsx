@@ -18,8 +18,8 @@ function tokenCss(ctx: Ctx) {
 }
 
 const UI = {
-  vi: { menu: 'Mở menu', language: 'ngôn ngữ', name: 'Tiếng Việt', footer: 'Menu chân trang', social: 'Mạng xã hội', skip: 'Chuyển đến nội dung chính' },
-  en: { menu: 'Open menu', language: 'language', name: 'English', footer: 'Footer menu', social: 'Social media', skip: 'Skip to main content' },
+  vi: { menu: 'Mở menu', close: 'Đóng menu', language: 'ngôn ngữ', name: 'Tiếng Việt', footer: 'Menu chân trang', social: 'Mạng xã hội', skip: 'Chuyển đến nội dung chính' },
+  en: { menu: 'Open menu', close: 'Close menu', language: 'language', name: 'English', footer: 'Footer menu', social: 'Social media', skip: 'Skip to main content' },
 }
 
 function navState(ctx: Ctx, target: string) {
@@ -27,7 +27,9 @@ function navState(ctx: Ctx, target: string) {
   if (!path) return { current: false, active: false }
   const home = ctx.locale === 'en' ? '/en/' : '/'
   const current = path === target
-  return { current, active: current || (target !== home && (path.startsWith(`${target}/`) || (target.endsWith('/our-work') && path.includes('/all-project/')))) }
+  // The old address of the careers page is still live next to the new one. Project pages mark no menu item.
+  const alias = target.endsWith('/careers') && path === target.replace(/careers$/, 'carrers')
+  return { current, active: current || alias || (target !== home && path.startsWith(`${target}/`)) }
 }
 
 function Header({ ctx, mode, darkPhone }: { ctx: Ctx; mode: string; darkPhone?: boolean }) {
@@ -40,7 +42,7 @@ function Header({ ctx, mode, darkPhone }: { ctx: Ctx; mode: string; darkPhone?: 
     <header className={cls}>
       <div className="hdr__bar">
         <a className="hdr__brand" href={ctx.locale === 'en' ? '/en/' : '/'}><Img ctx={ctx} id={settings.logoId} alt={settings.siteName} sizes="146px" eager /></a>
-        <button className="hdr__menu" type="button" aria-expanded="false" aria-controls="site-nav" aria-label={words.menu} data-menu-button><i /><i /><i /></button>
+        <button className="hdr__menu" type="button" aria-expanded="false" aria-controls="site-nav" aria-label={words.menu} data-close={words.close} data-menu-button><i /><i /><i /></button>
         <nav className="hdr__nav" id="site-nav" aria-label="Menu" data-nav>
           <ul className="hdr__list">
             {settings.nav.map((item, i) => {

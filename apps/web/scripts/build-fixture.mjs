@@ -31,11 +31,18 @@ const jobs = []
 const bySrc = new Map()
 const WIDTHS = [480, 960, 1600]
 
+/** Register a picture of the old site by the start of its file name. */
+const oldFiles = readdirSync(join(PROD, 'assets'))
+function asset(prefix, alt, altEn) {
+  const name = oldFiles.find((n) => n.startsWith(prefix))
+  if (!name) { stats.missing.push(prefix); return '' }
+  return image(`/media/site/${name}`, alt, altEn, join(PROD, 'assets', name))
+}
+
 /** Register a source image; returns its media id. `src` is a demo path (/media/...). */
-function image(src, alt, altEn) {
+function image(src, alt, altEn, file = join(DEMO, 'public', src || '')) {
   if (!src) return ''
   if (bySrc.has(src)) return bySrc.get(src)
-  const file = join(DEMO, 'public', src)
   if (!existsSync(file)) { stats.missing.push(src); return '' }
   const rel = src.replace(/^\/media\//, '').replace(/^site\//, '')
   const id = `m-${rel.replace(/\.[a-z0-9]+$/i, '').replace(/[^\p{L}\p{N}]+/gu, '-')}`
@@ -244,6 +251,18 @@ function projects() {
   })
 }
 
+/** Group of the news page: the blog category that listed the post on the old site. */
+const TOPIC_OF = { 'hoạt-động': 'activity', 'hoạt-động-1': 'activity', knowledge: 'knowledge', 'knowledge-1': 'knowledge', 'talk-interview': 'expert', 'talk-interview-2': 'expert' }
+const topics = new Map()
+for (const archive of JSON.parse(readFileSync(join(WEB, 'src/data/archives.json'), 'utf8'))) {
+  const topic = TOPIC_OF[archive.path.match(/blog\/categories\/(.+)$/)?.[1]]
+  if (topic) for (const id of archive.posts) topics.set(id, topic)
+}
+
+/** Posts whose converted cover is not the card picture of the old site (start of the address -> old file). */
+const COVERS = { 'khóa-đào-tạo-nội-bộ-storyboard-101': 'source-d8953a24f6b3f8bb753d55ff', 'tàn-thể-vũ-trụ': 'news-card-db6d6dd78aaa240537a04a57' }
+const oldCover = (slug) => Object.entries(COVERS).find(([start]) => String(slug).normalize('NFC').startsWith(start.normalize('NFC')))?.[1]
+
 function posts() {
   const taken = { vi: new Set(), en: new Set() }
   const ids = new Set()
@@ -257,8 +276,10 @@ function posts() {
       slug: L(uniqueSlug(taken.vi, a.slug), uniqueSlug(taken.en, b?.slug ?? a.slug)),
       title: L(a.title, b?.title),
       excerpt: L(squash(a.description), squash(b?.description)),
-      coverId: image(a.cover.src, a.title, b?.title),
+      coverId: oldCover(a.slug) ? asset(oldCover(a.slug), a.title, b?.title) : image(a.cover.src, a.title, b?.title),
       date: String(a.date).slice(0, 10),
+      // The few posts without a category are all articles about the craft.
+      topic: topics.get(id) ?? 'expert',
       body: en && en !== vi ? { vi: markdown(vi.body), en: markdown(en.body) } : { vi: markdown(vi.body) },
       ...(a.seoTitle ? { seo: { title: L(a.seoTitle, b?.seoTitle) } } : {}),
     }
@@ -306,6 +327,15 @@ const bySlug = new Map(projectList.map((p) => [p.slug.vi, p.id]))
 const featuredIds = home.featuredProjects.map((f) => bySlug.get(String(f.slug).normalize('NFC'))).filter(Boolean)
 const newsProps = { titleTop: L('Tin tức &', 'News &'), titleBig: L('Hoạt động', 'Activities'), source: 'latest', posts: [], readLabel: both('readPost'), moreLabel: both('more') }
 
+// The moving laurels of the old home page, in its order: two rows on desktop, three on phones.
+const HOME_LAURELS = `9c7c9ede5964ac0e2ad3fc 35484eb7b942f8a05ee28c ad9554eb81c0e620e88414 94ef16f9e783165347cbae e0a1d25443aaf685caff43 26928447aee2644bba03ce
+  acd214621190853a80a551 93140c3cb9ae045717c2a5 ebe4a1ef2e23aa8dcc1855 0f53c71d111d15b217c526 f794173873dadc49e6efb9
+  08e5ace0280371c17f3e2e 04940396c93e2589c5754f 80b7b031c9f60b0f8c6260 35132034123b28f02af108 d297a362bee5066dad567f ba3991cd6ae02c50aa0da3
+  72c78b87dcb26f211b80fe 02d10d1b6aa56e9372d12c cf91eb27d535a0eae2a655 09cee22a27effc5cdc3e68 b8e3ef68a84be8110f8180 533b93cc64c8622a919da2`.split(/\s+/)
+const PHONE_LAURELS = `f8d46af10cc079f13a7e36 a3fee7d22a73e74f18d3d9 7e38d1663311c4d22d71d0 ced1564b5d9bc4911444bc 55578d193cfe9eacd57d74
+  c7edb7418767fef57ccaed e68ca03582ba90d3e0d1d4 b1662e49fbc5cadce6ff25 d46b654bea063cf3f5a032 951d8b71e46e22e69b508c
+  89602fb58dd217c9658d04 934ec13e0e136dad6f67f6 92cf10d5a0b039f3adfd6b 8314a964d52a7141c43f78 6e8e8675f27b5f4785201e 4a67e9ca6775bc793d584c`.split(/\s+/)
+
 const homeLayout = layout(
   { header: 'overlay', darkPhone: false, footer: true },
   b('Hero', {
@@ -313,25 +343,22 @@ const homeLayout = layout(
     playLabel: both('heroPlay'), pauseLabel: both('heroPause'),
     buttons: [{ label: both('heroShort'), href: link('/contact-short-form') }, { label: both('heroLong'), href: link('/contact-long-form') }],
   }),
-  b('Partners', { title: both('partnersTitle'), seconds: '90' }),
+  b('Partners', { title: both('partnersTitle') }),
   b('Services', {
     titleTop: both('servicesTitleTop'), titleBig: both('servicesTitleBottom'), text: L(squash(home.vi.servicesText), squash(home.en.servicesText)),
     accents: home.vi.servicesAccents.map((p, i) => ({ phrase: L(squash(p), squash(home.en.servicesAccents[i])) })),
     tiles: home.vi.services.map((tile, i) => ({ label: L(tile.label, home.en.services[i].label), href: L(tile.href.replace('/our-work/', '/our-work'), home.en.services[i].href.replace('/our-work/', '/our-work')), imageId: image(tile.image.src, tile.image.alt) })),
   }),
   b('ProjectGrid', { titleBig: both('featuredTitleTop'), titleSmall: both('featuredTitleBottom'), source: 'ids', projects: featuredIds.map((ref) => ({ ref })), category: 'series', limit: '6', moreLabel: both('more'), moreHref: link('/our-work') }),
-  b('Testimonials', { titleTop: L(quotesData.vi.eyebrow, quotesData.en.eyebrow), titleBig: L(quotesData.vi.heading, quotesData.en.heading), quotes: [], limit: '3', moreLabel: L(quotesData.vi.more, quotesData.en.more), lessLabel: L(quotesData.vi.less, quotesData.en.less) }),
   b('Awards', {
     titleTop: L('Giải thưởng &', 'Awards &'), titleBig: L('Thành tích', 'Achievements'),
-    items: awardData.filter((x) => x.homeWide || x.homePhone)
-      .sort((x, y) => (x.homeWide ?? 1000 + x.homePhone) - (y.homeWide ?? 1000 + y.homePhone))
-      .map((x) => ({
-        imageId: image(x.homeWide ? x.image.src : x.homePhoneImage, x.vi, x.en),
-        phoneImageId: x.homePhone ? image(x.homePhoneImage, x.vi, x.en) : '',
-        phoneOrder: x.homePhone ? String(x.homePhone) : '', wide: Boolean(x.homeWide),
-      })),
+    items: HOME_LAURELS.map((name) => {
+      const x = awardData.find((a) => a.image.src === `/media/site/${name}.webp`)
+      return { imageId: x ? image(x.image.src, x.vi, x.en) : asset(name) }
+    }),
+    phoneItems: PHONE_LAURELS.map((name) => ({ imageId: asset(name) })),
   }),
-  b('NewsList', { ...newsProps, count: '3', loadMore: false, moreHref: link('/news') }),
+  b('NewsList', { ...newsProps, look: 'home', count: '3', moreHref: link('/news') }),
 )
 
 const work = (key) => L(ourWork.vi[key], ourWork.en[key])
@@ -346,43 +373,19 @@ const workLayout = layout(
   b('ProjectLibrary', { title: work('galleryTitle'), tabs: ourWork.vi.tabs.map((tab, i) => ({ label: L(tab.label, ourWork.en.tabs[i].label), category: TAB[tab.category] })), step: '6', moreLabel: work('more') }),
 )
 
-// The landing page is built only from generic blocks (no DeeDee-specific component): the real /contact-us.
 const c = (key) => L(contact.vi[key], contact.en[key])
-const heroBg = image(contact.hero.background, '')
-const mascot = image(contact.hero.mascot, contact.vi.mascotAlt, contact.en.mascotAlt)
-const teamCard = (m) => b('Stack', {
-  direction: 'column', stackOnMobile: true, justify: 'flex-start', items: 'stretch', design: { d: { gap: '6', padding: '0 0 16' } },
-  content: [
-    b('Image', { imageId: image(m.photo, m.name), alt: { vi: '' }, ratio: '1', fit: 'cover', radius: '24', link: { vi: '' } }),
-    b('Heading', { text: L(m.name), level: '4', tone: 'pink', uppercase: true, design: { d: { size: '18', textAlign: 'center' } } }),
-    b('Text', { text: L(m.role.vi, m.role.en), design: { d: { size: '15', textAlign: 'center' } } }),
-  ],
-})
+// Cut-out cards of the old page, in the order of contact.team; name and role are part of the picture.
+const TEAM_CARDS = ['a2a4406517690dd4', '38e938479c7e8a50', 'f47c817012a9f831', '79b39e9a42435343', '88abdc44b2fe2088', '97c2d78fe7402251', '1f6a2ebfb6ff1a63']
 const landingLayout = layout(
-  { header: 'overlay-desktop', darkPhone: true, footer: true },
-  b('Canvas', {
-    background: '#37254f', design: { d: { height: '640' }, t: { height: '560' }, m: { height: '600' } },
-    content: [
-      b('Image', { imageId: heroBg, alt: { vi: '' }, ratio: '', fit: 'cover', radius: '0', link: { vi: '' }, layer: { d: { x: '0', y: '0', w: '100', h: '100', z: '0' } } }),
-      b('Stack', {
-        direction: 'row', stackOnMobile: false, justify: 'flex-start', items: 'center', design: { d: { gap: '14' }, m: { gap: '8' } }, layer: { d: { x: '6', y: '16', w: '60', z: '2' }, m: { x: '5', y: '14', w: '90' } },
-        content: ['heading', 'highlight'].map((key, i) => b('Heading', { text: c(key), level: i ? '2' : '1', tone: 'plain', uppercase: true, design: { d: { color: i ? '#b98cf5' : '#ffffff', size: '64' }, t: { size: '44' }, m: { size: '30' } } })),
-      }),
-      b('Button', { label: c('short'), href: link('/contact-short-form'), variant: 'white', layer: { d: { x: '7', y: '40', w: '20', z: '2' }, t: { w: '34' }, m: { x: '20', y: '30', w: '60' } } }),
-      b('Button', { label: c('long'), href: link('/contact-long-form'), variant: 'white', layer: { d: { x: '7', y: '52', w: '24', z: '2' }, t: { w: '42' }, m: { x: '14', y: '40', w: '72' } } }),
-      b('Text', { text: c('consent'), design: { d: { color: '#ffffff', size: '14' }, m: { size: '12', textAlign: 'center' } }, layer: { d: { x: '6', y: '66', w: '36', z: '2' }, t: { w: '50' }, m: { x: '5', y: '50', w: '90' } } }),
-      b('Image', { imageId: mascot, alt: { vi: '' }, ratio: '', fit: 'contain', radius: '0', link: { vi: '' }, layer: { d: { x: '60', y: '24', w: '32', h: '70', z: '1' }, m: { x: '22', y: '60', w: '56', h: '38' } } }),
-    ],
+  { header: 'dark', darkPhone: true, footer: true },
+  b('PageHero', {
+    look: 'street', titleTop: c('heading'), titleBig: c('highlight'), titleEnd: { vi: '' }, note: c('consent'),
+    buttons: [{ label: c('short'), href: link('/contact-short-form') }, { label: c('long'), href: link('/contact-long-form') }],
+    imageId: image(contact.hero.mascot, contact.vi.mascotAlt, contact.en.mascotAlt),
   }),
-  b('Section', {
-    background: '#daccec', imageId: '', videoId: '', overlay: '', edge: '', maxWidth: '1264', design: { d: { padding: '96 24 72', gap: '40' }, m: { padding: '48 16', gap: '24' } },
-    content: [
-      b('Stack', {
-        direction: 'column', stackOnMobile: true, justify: 'flex-start', items: 'flex-start', design: { d: { gap: '0' } },
-        content: ['teamTitle', 'teamHighlight'].map((key, i) => b('Heading', { text: c(key), level: '2', tone: i ? 'pink' : 'purple', uppercase: true, design: { d: { size: '64' }, m: { size: '36' } } })),
-      }),
-      b('Grid', { colsD: '4', colsT: '3', colsM: '2', valign: 'start', design: { d: { gap: '20' } }, content: contact.team.map(teamCard) }),
-    ],
+  b('Tiles', {
+    look: 'cards', titleTop: c('teamTitle'), titleBig: c('teamHighlight'), columns: '4',
+    items: contact.team.map((m, i) => ({ imageId: asset(TEAM_CARDS[i], m.name), label: L(m.name), text: L(m.role.vi, m.role.en) })),
   }),
 )
 
@@ -390,9 +393,8 @@ const formLayout = (kind) => {
   const forms = readYaml('settings/forms.yml')
   const f = forms[kind]
   const msg = (key) => L(forms.messages.vi[key], forms.messages.en[key])
-  return layout({ header: 'cream', darkPhone: true, footer: true }, b('ContactForm', {
-    // As on the live site the consent line sits on /contact-us, not under the form.
-    formId: `contact-${kind}-form`, heading: L(f.vi.heading, f.en.heading), submit: L(f.vi.submit, f.en.submit), consent: { vi: '' }, choose: msg('choose'),
+  return layout({ header: 'cream', darkPhone: false, footer: true }, b('ContactForm', {
+    formId: `contact-${kind}-form`, heading: L(f.vi.heading, f.en.heading), submit: kind === 'long' ? L('Gửi', 'Send') : L(f.vi.submit, f.en.submit), consent: c('consent'), choose: { vi: '' },
     formFields: f.vi.fields.map((field, i) => ({ key: field.key, type: field.type, required: Boolean(field.required), autocomplete: field.autocomplete ?? '', label: L(field.label, f.en.fields[i].label), options: L((field.options ?? []).join('\n'), (f.en.fields[i].options ?? []).join('\n')) })),
     msgRequired: msg('required'), msgEmail: msg('email'), msgPhone: msg('phone'), msgSending: msg('sending'), msgSent: msg('sent'), msgFailed: msg('failed'),
   }))
@@ -406,13 +408,13 @@ const pages = [
   page('page-contact-short-form', 'landing', 'contact-short-form', L('Liên hệ phim ngắn', 'Short project inquiry'), formLayout('short')),
   page('page-contact-long-form', 'landing', 'contact-long-form', L('Liên hệ phim dài', 'Long-form inquiry'), formLayout('long')),
   page('page-testimonials', 'landing', 'testimonials', L('Testimonials'), layout({ header: 'cream', darkPhone: false, footer: true },
-    b('Testimonials', { titleTop: L(quotesData.vi.eyebrow, quotesData.en.eyebrow), titleBig: L(quotesData.vi.heading, quotesData.en.heading), quotes: [], limit: '', moreLabel: L(quotesData.vi.more, quotesData.en.more), lessLabel: L(quotesData.vi.less, quotesData.en.less) }))),
+    b('Testimonials', { titleTop: L(quotesData.vi.eyebrow, quotesData.en.eyebrow), titleBig: L(quotesData.vi.heading, quotesData.en.heading), quotes: [], limit: '', moreLabel: L(quotesData.vi.more, quotesData.en.more), lessLabel: L(quotesData.vi.less, quotesData.en.less), contactLabel: L('Liên hệ DeeDee!', 'Contact DeeDee!'), contactHref: link('/contact-us') }))),
   page('page-news', 'landing', 'news', L('Tin tức', 'News'), layout({ header: 'cream', darkPhone: false, footer: true },
-    b('NewsList', { ...newsProps, count: '9', loadMore: true, moreHref: link('/news') }))),
+    b('NewsList', { ...newsProps, look: 'topics', titleTop: { vi: '' }, titleBig: L('Tin tức', 'News'), count: '9' }))),
   page('page-project', 'project-template', '', L('Dự án', 'Project'), layout({ header: 'cream', darkPhone: true, footer: true },
     b('ProjectDetail', { backLabel: L('Back'), galleryLabel: L('Thư viện hình ảnh', 'Image gallery'), playLabel: L('Phát video', 'Play video') }))),
   page('page-post', 'post-template', '', L('Bài viết', 'Post'), layout({ header: 'cream', darkPhone: false, footer: true },
-    b('PostArticle', { recentLabel: L('Bài viết gần đây', 'Recent Posts'), recentCount: '3' }))),
+    b('PostArticle', { recentLabel: L('Bài đăng gần đây', 'Recent Posts'), recentCount: '3' }))),
 ]
 
 await runJobs()

@@ -49,6 +49,9 @@ export type Project = {
   locales?: Locale[]
 }
 
+/** The group of the news page a post is listed under. */
+export type PostTopic = 'activity' | 'expert' | 'knowledge'
+
 export type Post = {
   id: string
   slug: Localized
@@ -57,6 +60,7 @@ export type Post = {
   coverId: string
   /** ISO date */
   date: string
+  topic?: PostTopic
   body: Localized<RichBlock[]>
   seo?: Seo
   locales?: Locale[]

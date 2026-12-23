@@ -180,6 +180,17 @@ export const Posts = content('posts', 'Bài viết', 'title', [
   { name: 'excerpt', label: 'Trích dẫn ngắn', type: 'textarea', localized: true },
   cover,
   { name: 'date', label: 'Ngày đăng', type: 'date', required: true, defaultValue: () => new Date() },
+  {
+    name: 'topic',
+    label: 'Nhóm ở trang Tin tức',
+    type: 'select',
+    defaultValue: 'activity',
+    options: [
+      { value: 'activity', label: 'Hoạt động' },
+      { value: 'expert', label: 'Góc chuyên gia' },
+      { value: 'knowledge', label: 'Kiến thức' },
+    ],
+  },
   localesField,
   bodyField,
   seoField,

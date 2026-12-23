@@ -2,6 +2,7 @@
 //   node scripts/seed.mjs             create what is missing (never touches existing entries)
 //   node scripts/seed.mjs --update    also overwrite existing entries with the fixture
 //   node scripts/seed.mjs --dry-run   only report what would happen
+//   ... --only posts,page-home        limit it to these collections, or to entries with these ids (media: always all)
 import { openAsBlob } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -13,10 +14,13 @@ const { values } = parseArgs({
   options: {
     'dry-run': { type: 'boolean' },
     update: { type: 'boolean' },
+    only: { type: 'string' },
     fixture: { type: 'string', default: path.join(ROOT, 'apps/web/fixtures/snapshot.json') },
     media: { type: 'string', default: path.join(VAR, 'fixture-media') },
   },
 })
+const only = values.only?.split(',')
+const wanted = (collection, id) => !only || only.includes(collection) || only.includes(id)
 const dry = values['dry-run']
 const fixture = JSON.parse(await readFile(values.fixture, 'utf8'))
 // A dry run writes nothing, not even accounts: on a brand new CMS everything counts as missing.
@@ -132,6 +136,7 @@ const body = (value) => ({
 })
 
 async function upsert(collection, id, fields, seo, extraQuery = '') {
+  if (!wanted(collection, id)) return
   const exists = have[collection].has(id)
   if (exists && !values.update) return count(collection, 'skip')
   count(collection, exists ? 'update' : 'create')
@@ -200,6 +205,7 @@ await pool(fixture.posts, 4, (p) =>
       excerpt: p.excerpt,
       cover: rel(p.coverId),
       date: p.date,
+      topic: p.topic,
       onlyIn: p.locales ?? [],
       body: body(p.body),
     },
@@ -238,7 +244,7 @@ for (const p of fixture.pages) {
 // ---- site settings --------------------------------------------------------
 const current = fresh ? {} : await call('/api/globals/settings?depth=0&draft=true', { token })
 if (current.siteName && !values.update) count('settings', 'skip')
-else {
+else if (wanted('settings')) {
   count('settings', current.siteName ? 'update' : 'create')
   if (!dry) {
     const s = fixture.settings

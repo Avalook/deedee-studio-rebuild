@@ -27,8 +27,14 @@ export function Rich({ blocks, ctx, sizes = '100vw' }: { blocks: RichBlock[]; ct
     <>
       {blocks.map((b, i) => {
         if (b.type === 'heading') { const H = b.level === 3 ? 'h3' : 'h2'; return <H key={i}>{inline(b.text)}</H> }
-        // Imported Wix captions are a short all-bold paragraph right under the image.
-        if (b.type === 'paragraph') return <p key={i} className={blocks[i - 1]?.type === 'image' && b.text.length < 200 && /^\*\*[\s\S]*\*\*$/.test(b.text) ? 'pa__cap' : undefined}>{inline(b.text)}</p>
+        if (b.type === 'paragraph') {
+          const words = b.text.trim()
+          // A paragraph that is one link to a page of this site ("Liên hệ DeeDee!") is a button, as on the live site.
+          const button = /^\[[^\]]+\]\(\/(?!\/)[^)\s]*\)$/.test(words)
+          // Imported Wix captions are a short paragraph right under the image: all bold, all italic, or without a full stop.
+          const caption = !button && blocks[i - 1]?.type === 'image' && words.length < 200 && (/^(\*\*[\s\S]*\*\*|\*[^*]*\*)$/.test(words) || !/[.!?:…]\**$/.test(words))
+          return <p key={i} className={caption ? 'pa__cap' : button ? 'pa__cta' : undefined}>{inline(b.text)}</p>
+        }
         if (b.type === 'list') return <ul key={i}>{b.items.map((item, n) => <li key={n}>{inline(item)}</li>)}</ul>
         if (b.type === 'image') {
           return (

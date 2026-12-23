@@ -301,6 +301,7 @@ export interface Post {
   excerpt?: string | null;
   cover?: (string | null) | Media;
   date: string;
+  topic?: ('activity' | 'expert' | 'knowledge') | null;
   /**
    * Để trống nếu bài có ở cả hai ngôn ngữ. Chọn một ngôn ngữ nếu không có bản còn lại.
    */
@@ -661,6 +662,7 @@ export interface PostsSelect<T extends boolean = true> {
   excerpt?: T;
   cover?: T;
   date?: T;
+  topic?: T;
   onlyIn?: T;
   body?:
     | T

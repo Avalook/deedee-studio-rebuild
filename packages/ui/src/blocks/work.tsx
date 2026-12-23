@@ -3,7 +3,7 @@ import { block } from '../frame'
 import { localized, ref, select, text, yesNo } from '../fields'
 import { CATEGORY_LABEL, media, postPath, sortedPosts, sortedProjects, t, type Ctx } from '../lib/ctx'
 import type { Localized, RichBlock } from '../types'
-import { Edge } from './home'
+import { Edge, ProjectCard, TOPICS } from './home'
 import { Embed, Img, embedUrl } from './media'
 import { Rich } from './rich'
 
@@ -41,7 +41,7 @@ export const WorkHero = block('workhero', {
             <div className="owh__text owh__text--wide">{paragraphs(t(p.body, ctx.locale)).map((x, i) => <p key={i}>{x}</p>)}</div>
             <div className="owh__text owh__text--phone">{paragraphs(t(p.bodyPhone, ctx.locale)).map((x, i) => <p key={i}>{x}</p>)}</div>
           </div>
-          <a className="owh__button" href="#library">{t(p.buttonLabel, ctx.locale)}</a>
+          <a className="owh__button btn" href="#library">{t(p.buttonLabel, ctx.locale)}</a>
         </div>
       </section>
     )
@@ -82,15 +82,11 @@ export const ProjectLibrary = block('library', {
           <ul className="owl__grid">
             {projects.map((p) => (
               <li key={p.id} data-item="" data-cats={p.category === 'mv' ? 'mv|tvc' : p.category}>
-                <a className="owl__card" href={`${ctx.locale === 'en' ? '/en' : ''}/all-project/${t(p.slug, ctx.locale)}`}>
-                  <span className="owl__media"><Img ctx={ctx} id={p.coverId} className="owl__img" alt={t(p.title, ctx.locale)} sizes="(min-width: 1024px) 31vw, (min-width: 700px) 46vw, 100vw" /></span>
-                  <h3 className="owl__name">{t(p.title, ctx.locale)}</h3>
-                  <p className="owl__meta">{[t(p.summary, ctx.locale), CATEGORY_LABEL[p.category]].filter(Boolean).join(' | ')}</p>
-                </a>
+                <ProjectCard ctx={ctx} project={p} library />
               </li>
             ))}
           </ul>
-          <p className="owl__foot"><button className="owl__more" type="button" data-more hidden={!ctx.editing}>{t(moreLabel, ctx.locale)}</button></p>
+          <p className="owl__foot"><button className="owl__more btn" type="button" data-more hidden={!ctx.editing}>{t(moreLabel, ctx.locale)}</button></p>
         </div>
       </section>
     )
@@ -138,10 +134,10 @@ export const ProjectDetail = block('projectdetail', {
         {p.galleryIds.length ? (
           <section className="pg">
             <h2 className="pg__title">{t(galleryLabel, ctx.locale)}</h2>
-            <ul className="pg__grid">
+            <ul className="pg__grid" data-gallery>
               {p.galleryIds.map((id) => {
                 const m = media(ctx, id)
-                return m ? <li key={id}><a className="pg__item" href={m.url}><Img ctx={ctx} id={id} sizes="(min-width: 760px) 30vw, 46vw" /></a></li> : null
+                return m ? <li key={id}><a className="pg__item" href={encodeURI(m.url)} data-lightbox><Img ctx={ctx} id={id} sizes="(min-width: 760px) 30vw, 46vw" /></a></li> : null
               })}
             </ul>
           </section>
@@ -149,7 +145,7 @@ export const ProjectDetail = block('projectdetail', {
         {credits.length ? (
           <section className="dd-sec dd-sec--cream pc">
             <Edge color="var(--c-lilac)" />
-            <h2 className="pg__title">Credit</h2>
+            <h2 className="pg__title pc__title">Credit</h2>
             <div className="pd__card"><Rich blocks={credits} ctx={ctx} /></div>
           </section>
         ) : null}
@@ -158,30 +154,48 @@ export const ProjectDetail = block('projectdetail', {
   },
 })
 
+const SHARE: [string, string, string][] = [
+  ['Facebook', 'https://www.facebook.com/sharer/sharer.php?u=', 'M14 8.5V6.6c0-.9.6-1.1 1-1.1h2.6V2h-3.5C10.900 2 9.700 4.300 9.700 6.200v2.300H7v3.700h2.700V22H14v-9.800h3l.5-3.700z'],
+  ['X', 'https://x.com/intent/post?url=', 'M17.500 3h3.200l-7 8 8.200 10h-6.400l-5-6.100L4.700 21H1.500l7.500-8.500L1.100 3h6.600l4.500 5.600zm-1.100 16.100h1.800L6.700 4.800H4.800z'],
+  ['LinkedIn', 'https://www.linkedin.com/sharing/share-offsite/?url=', 'M3 9h4v12H3zM5 3.200a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400zM9.500 9h3.800v1.700c.6-1 1.900-2 3.900-2 4 0 4.800 2.500 4.800 5.900V21h-4v-5.700c0-1.500 0-3.200-2-3.200s-2.400 1.500-2.400 3.100V21h-4.100z'],
+]
+
 export const PostArticle = block('article', {
   label: 'Article (template)',
   fields: { recentLabel: localized('"Recent posts" heading'), recentCount: text('Recent posts shown') },
-  defaultProps: { recentLabel: L('Bài viết gần đây', 'Recent Posts'), recentCount: '3' },
+  defaultProps: { recentLabel: L('Bài đăng gần đây', 'Recent Posts'), recentCount: '3' },
   render: ({ recentLabel, recentCount }, ctx) => {
     const posts = sortedPosts(ctx)
     const post = posts.find((p) => p.id === ctx.currentPostId) ?? (ctx.editing ? posts[0] : undefined)
     if (!post) return <span className="dd-empty">Article: shows the post of the page being rendered</span>
     const body = (ctx.locale === 'en' ? post.body.en ?? post.body.vi : post.body.vi) as RichBlock[]
     const recent = posts.filter((p) => p.id !== post.id).slice(0, Number(recentCount) || 0)
+    const en = ctx.locale === 'en'
+    const news = en ? '/en/news' : '/news'
+    const topic = TOPICS.findIndex(([id]) => id === post.topic)
     return (
       <section className="dd-sec dd-sec--white">
         <article className="pa">
           <h1 className="pa__title">{t(post.title, ctx.locale)}</h1>
           <div className="pa__prose"><Rich blocks={body} ctx={ctx} sizes="(min-width: 800px) 740px, 100vw" /></div>
+          {topic >= 0 ? <p className="pa__topic"><a href={`${news}?tab=${topic + 1}`}>{t(TOPICS[topic]![1], ctx.locale)}</a></p> : null}
+          {/* client.ts fills in the address of the page and shows the row. */}
+          <div className="pa__share" data-share hidden={!ctx.editing}>
+            {SHARE.map(([name, address, d]) => (
+              <a key={name} href={address} target="_blank" rel="noopener noreferrer" aria-label={en ? `Share on ${name}` : `Chia sẻ lên ${name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></a>
+            ))}
+            <button type="button" aria-label={en ? 'Copy link' : 'Chép đường dẫn'}><svg className="pa__link" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" /></svg></button>
+            <span role="status" data-done={en ? 'Link copied' : 'Đã chép đường dẫn'} />
+          </div>
         </article>
         {recent.length ? (
-          <aside className="pa pa--recent">
-            <h2>{t(recentLabel, ctx.locale)}</h2>
+          <aside className="pr">
+            <div className="pr__head"><h2>{t(recentLabel, ctx.locale)}</h2><a href={news}>{en ? 'See All' : 'Xem tất cả'}</a></div>
             <ul>
               {recent.map((p) => (
                 <li key={p.id}>
                   <a href={postPath(p, ctx.locale)}>
-                    <Img ctx={ctx} id={p.coverId} alt="" sizes="(min-width: 800px) 236px, 100vw" />
+                    <Img ctx={ctx} id={p.coverId} alt="" sizes="(min-width: 800px) 291px, 100vw" />
                     <span>{t(p.title, ctx.locale)}</span>
                   </a>
                 </li>
@@ -230,7 +244,7 @@ export const ContactForm = block('contactform', {
       getItemSummary: (i: { label?: Localized }) => i.label?.vi ?? 'Field',
     },
     submit: localized('Send button'),
-    consent: localized('Consent line', true),
+    consent: localized('Consent line (shown on phones)', true),
     choose: localized('Empty option'),
     msgRequired: localized('Error: required'),
     msgEmail: localized('Error: email'),

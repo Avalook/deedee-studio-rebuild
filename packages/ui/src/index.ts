@@ -4,6 +4,7 @@ import { createElement } from 'react'
 import { Page } from './blocks/chrome'
 import { Awards, Hero, NewsList, Partners, ProjectGrid, Services, Testimonials } from './blocks/home'
 import { Button, Canvas, Grid, Heading, Image, Section, Spacer, Stack, Text, Video } from './blocks/layout'
+import { Band, Jobs, PageHero, Tiles } from './blocks/pages'
 import { ContactForm, PostArticle, ProjectDetail, ProjectLibrary, WorkHero } from './blocks/work'
 import { select, yesNo } from './fields'
 import { ctxOf } from './lib/ctx'
@@ -12,12 +13,12 @@ export const puckConfig: Config = {
   categories: {
     layout: { title: 'Layout', components: ['Section', 'Grid', 'Stack', 'Canvas', 'Spacer'] },
     basic: { title: 'Content', components: ['Heading', 'Text', 'Image', 'Button', 'Video'] },
-    deedee: { title: 'DeeDee blocks', components: ['Hero', 'Partners', 'Services', 'ProjectGrid', 'Awards', 'NewsList', 'Testimonials', 'WorkHero', 'ProjectLibrary', 'ContactForm'] },
+    deedee: { title: 'DeeDee blocks', components: ['Hero', 'Partners', 'Services', 'ProjectGrid', 'Awards', 'NewsList', 'Testimonials', 'WorkHero', 'ProjectLibrary', 'ContactForm', 'PageHero', 'Tiles', 'Band', 'Jobs'] },
     templates: { title: 'Templates', components: ['ProjectDetail', 'PostArticle'], defaultExpanded: false },
   },
   components: {
     Section, Grid, Stack, Canvas, Spacer, Heading, Text, Image, Button, Video,
-    Hero, Partners, Services, ProjectGrid, Awards, NewsList, Testimonials, WorkHero, ProjectLibrary, ContactForm, ProjectDetail, PostArticle,
+    Hero, Partners, Services, ProjectGrid, Awards, NewsList, Testimonials, WorkHero, ProjectLibrary, ContactForm, PageHero, Tiles, Band, Jobs, ProjectDetail, PostArticle,
   },
   root: {
     fields: {

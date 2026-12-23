@@ -11,8 +11,10 @@ function disclosures() {
     const panel = document.querySelector<HTMLElement>(panelSel)
     if (!button || !panel) return
     const isOpen = () => button.getAttribute('aria-expanded') === 'true'
+    const label = button.getAttribute('aria-label') ?? ''
     const set = (open: boolean) => {
       button.setAttribute('aria-expanded', String(open))
+      if (button.dataset.close) button.setAttribute('aria-label', open ? button.dataset.close : label)
       if (useHidden) panel.hidden = !open
       else panel.classList.toggle('open', open)
     }
@@ -86,14 +88,111 @@ function videos() {
   }
 }
 
+/** Endless logo strip: 40 px a second whatever its length (the track holds three copies of the logos). */
 function marquees() {
   for (const el of $$('[data-marquee]')) {
+    const track = el.firstElementChild as HTMLElement
+    const pace = () => { track.style.animationDuration = `${Math.round(track.scrollWidth / 3 / 40)}s` }
+    pace()
+    new ResizeObserver(pace).observe(track)
     new IntersectionObserver(([entry]) => el.toggleAttribute('data-offscreen', !entry!.isIntersecting)).observe(el)
   }
 }
 
 /**
- * Tabs + "see more". Markup: [data-filter][data-step] > [data-tab], [data-item][data-cats="a|b"], [data-more].
+ * [data-strip]: a row that moves on by one item every two seconds and never ends. At once on wide screens, gliding on
+ * phones. It scrolls natively, so a finger or the keyboard can move it too, and it stands still meanwhile.
+ */
+function stripsOn() {
+  if (reducedMotion()) return
+  for (const strip of $$('[data-strip]')) {
+    const items = [...strip.children] as HTMLElement[]
+    if (items.length < 2) continue
+    for (const item of items) {
+      const copy = item.cloneNode(true) as HTMLElement
+      copy.setAttribute('aria-hidden', 'true')
+      strip.append(copy)
+    }
+    let visible = false
+    let hover = false
+    let touched = 0
+    const step = () => items[1]!.offsetLeft - items[0]!.offsetLeft
+    const glide = (from: number, to: number) => {
+      const start = performance.now()
+      const frame = (now: number) => {
+        if (touched > start) return
+        const p = Math.min(1, (now - start) / 800)
+        strip.scrollLeft = from + (to - from) * (p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2)
+        if (p < 1) requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    }
+    new IntersectionObserver(([entry]) => { visible = entry!.isIntersecting }).observe(strip)
+    strip.addEventListener('pointerenter', (event) => { hover = event.pointerType === 'mouse' })
+    strip.addEventListener('pointerleave', () => { hover = false })
+    for (const kind of ['pointerdown', 'touchmove', 'wheel', 'keydown']) strip.addEventListener(kind, () => { touched = performance.now() }, { passive: true })
+    setInterval(() => {
+      if (!visible || hover || document.hidden || strip.contains(document.activeElement) || (touched && performance.now() - touched < 4000)) return
+      const width = step()
+      if (!width) return
+      const loop = width * items.length
+      // Second half = the copies: jump back by one whole round, which looks the same.
+      if (strip.scrollLeft >= loop - 1) strip.scrollLeft -= loop
+      const from = strip.scrollLeft
+      const to = (Math.round(from / width) + 1) * width
+      if (innerWidth < 750) glide(from, to)
+      else strip.scrollLeft = to
+    }, 2000)
+  }
+}
+
+/** [data-gallery] a[data-lightbox]: pictures open large on top of the page. Without script the link opens the file. */
+function lightboxes() {
+  const galleries = $$('[data-gallery]')
+  if (!galleries.length) return
+  const en = document.documentElement.lang === 'en'
+  const dialog = document.createElement('dialog')
+  dialog.className = 'lb'
+  dialog.setAttribute('aria-label', en ? 'Picture' : 'Xem ảnh')
+  const button = (cls: string, label: string, sign: string) => `<button type="button" class="lb__${cls}" aria-label="${label}">${sign}</button>`
+  const arrow = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`
+  dialog.innerHTML = `<img class="lb__image" alt="">${button('close', en ? 'Close' : 'Đóng', arrow('M5 5l14 14M19 5L5 19'))}${button('prev', en ? 'Previous picture' : 'Ảnh trước', arrow('M15.5 4.5L8 12l7.5 7.5'))}${button('next', en ? 'Next picture' : 'Ảnh sau', arrow('M8.5 4.5L16 12l-7.5 7.5'))}<p class="lb__count" role="status"></p>`
+  document.querySelector('.dd-page')!.append(dialog)
+  const image = dialog.querySelector('img')!
+  let links: HTMLAnchorElement[] = []
+  let at = 0
+  const show = (i: number) => {
+    at = (i + links.length) % links.length
+    image.src = links[at]!.href
+    image.alt = links[at]!.querySelector('img')?.alt ?? ''
+    dialog.querySelector('.lb__count')!.textContent = `${at + 1} / ${links.length}`
+    for (const name of ['prev', 'next']) dialog.querySelector<HTMLElement>(`.lb__${name}`)!.hidden = links.length < 2
+  }
+  dialog.querySelector('.lb__prev')!.addEventListener('click', () => show(at - 1))
+  dialog.querySelector('.lb__next')!.addEventListener('click', () => show(at + 1))
+  dialog.querySelector('.lb__close')!.addEventListener('click', () => dialog.close())
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close() })
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') show(at - 1)
+    if (event.key === 'ArrowRight') show(at + 1)
+  })
+  // The browser gives focus back to the picture that was clicked.
+  dialog.addEventListener('close', () => image.removeAttribute('src'))
+  for (const gallery of galleries) {
+    const own = $$<HTMLAnchorElement>('a[data-lightbox]', gallery)
+    own.forEach((link, i) => link.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey) return
+      event.preventDefault()
+      links = own
+      show(i)
+      dialog.showModal()
+    }))
+  }
+}
+
+/**
+ * Tabs, "see more" and page numbers. Markup: [data-filter][data-step] > [data-tab], [data-item][data-cats="a|b"],
+ * and [data-more] (adds `step` items) or [data-pager] (shows one page of `step` items, filled with numbers here).
  * With data-query-tab the tab is ?tab=N (1-based); Back/Forward restore tab and how many are shown (history.state).
  */
 function filters() {
@@ -101,17 +200,50 @@ function filters() {
     const tabs = $$<HTMLButtonElement>('[data-tab]', root)
     const items = $$('[data-item]', root)
     const more = root.querySelector<HTMLButtonElement>('[data-more]')
+    const pager = root.querySelector<HTMLElement>('[data-pager]')
     const step = Number(root.dataset.step) || 6
     const useQuery = root.hasAttribute('data-query-tab')
     let tab = 0
+    // Position of the last item shown: grows with "see more", moves page by page with page numbers.
     let shown = step
+    const pages = (total: number) => {
+      const last = Math.ceil(total / step)
+      const page = Math.min(shown / step, last)
+      pager!.hidden = last < 2
+      const link = (to: number, text: string, label: string, off = false) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.textContent = text
+        b.setAttribute('aria-label', label)
+        b.disabled = off
+        if (text === String(page)) b.setAttribute('aria-current', 'page')
+        b.addEventListener('click', () => {
+          shown = to * step
+          render()
+          save(true)
+          root.scrollIntoView()
+          pager!.querySelector<HTMLElement>('[aria-current]')?.focus({ preventScroll: true })
+        })
+        return b
+      }
+      const en = document.documentElement.lang === 'en'
+      pager!.replaceChildren(
+        link(1, '«', en ? 'First page' : 'Trang đầu', page <= 1),
+        link(page - 1, '‹', en ? 'Previous page' : 'Trang trước', page <= 1),
+        ...Array.from({ length: last }, (_, i) => link(i + 1, String(i + 1), `${en ? 'Page' : 'Trang'} ${i + 1}`)),
+        link(page + 1, '›', en ? 'Next page' : 'Trang sau', page >= last),
+        link(last, '»', en ? 'Last page' : 'Trang cuối', page >= last),
+      )
+    }
 
     const render = () => {
       const active = tabs[tab]?.dataset.tab ?? 'all'
       tabs.forEach((b, i) => { b.setAttribute('aria-selected', String(i === tab)); b.tabIndex = i === tab ? 0 : -1 })
       const matching = items.filter((item) => active === 'all' || (item.dataset.cats ?? '').split('|').includes(active))
-      const visible = new Set(matching.slice(0, shown))
+      if (pager) shown = Math.max(step, Math.min(shown, Math.ceil(matching.length / step) * step))
+      const visible = new Set(matching.slice(pager ? shown - step : 0, shown))
       items.forEach((item) => { item.hidden = !visible.has(item) })
+      if (pager) pages(matching.length)
       if (more) more.hidden = matching.length <= shown
     }
     const save = (push: boolean) => {
@@ -267,6 +399,23 @@ function forms() {
   }
 }
 
+/** Share row of an article: the links get this page's address, the last button copies it. */
+function shares() {
+  for (const row of $$('[data-share]')) {
+    const address = location.origin + location.pathname
+    for (const link of $$<HTMLAnchorElement>('a', row)) link.href += encodeURIComponent(address)
+    const status = row.querySelector<HTMLElement>('[role="status"]')!
+    const copy = row.querySelector('button')!
+    // The clipboard exists on https and localhost only.
+    copy.hidden = !navigator.clipboard
+    copy.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(address).then(() => { status.textContent = status.dataset.done! }, () => { status.textContent = address })
+      setTimeout(() => { status.textContent = '' }, 4000)
+    })
+    row.hidden = false
+  }
+}
+
 let started = false
 export function initSite() {
   if (started) return
@@ -274,8 +423,11 @@ export function initSite() {
   disclosures()
   videos()
   marquees()
+  stripsOn()
+  lightboxes()
   filters()
   quotes()
   embeds()
+  shares()
   forms()
 }

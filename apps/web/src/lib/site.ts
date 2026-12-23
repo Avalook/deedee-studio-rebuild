@@ -83,7 +83,7 @@ export function routes(snapshot: Snapshot): Route[] {
       const locale: Locale = archive.path.startsWith('en/') ? 'en' : 'vi'
       const rest = archive.path.replace(/^en\//, '')
       const heading = { vi: archive.title, en: archive.title }
-      const block = { ...cards, props: { ...cards.props, titleBig: heading, source: 'ids', posts: posts.map((ref) => ({ ref })), count: '12', loadMore: true } }
+      const block = { ...cards, props: { ...cards.props, titleBig: heading, look: 'page', source: 'ids', posts: posts.map((ref) => ({ ref })) } }
       const page = { ...news, layout: { ...news.layout!, content: [block] } }
       add({ vi: rest, en: rest }, page, () => ({ title: titled(archive.title), description: '' }), [locale])
     }

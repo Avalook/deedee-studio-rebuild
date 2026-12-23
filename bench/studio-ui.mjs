@@ -354,7 +354,8 @@ await step('Mã độc gửi thẳng qua API bị gỡ', async () => {
   return saved
 })
 
-// Put the shared project name back.
+// Take the trial page away (the next publish removes it from the site) and put the shared project name back.
+await call(`/api/pages/${id}`, { method: 'DELETE', token })
 if (globalThis.renamed) {
   const { projectId, original } = globalThis.renamed
   await call(`/api/projects/${projectId}?locale=vi`, { method: 'PATCH', token, json: { title: original, _status: 'published' } })

@@ -1,5 +1,5 @@
 // Server code imports types only from @dd/ui: its blocks are React client code.
-import { SCHEMA_VERSION, type Localized, type Media, type RichBlock, type Snapshot } from '@dd/ui/types'
+import { SCHEMA_VERSION, type Localized, type Media, type PostTopic, type RichBlock, type Snapshot } from '@dd/ui/types'
 import type { Payload } from 'payload'
 
 import { mediaIdsIn, sanitizeDesignCss, sanitizeDesignHtml, type Design, type Designs } from './design'
@@ -144,6 +144,7 @@ export async function buildSnapshot(
       excerpt: loc(p.excerpt),
       coverId: rel(p.cover),
       date: p.date,
+      ...opt<{ topic?: PostTopic }>('topic', p.topic),
       body: body(p.body),
       ...seo(p.seo),
     })),

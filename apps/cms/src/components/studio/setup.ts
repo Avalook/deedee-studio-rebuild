@@ -53,8 +53,8 @@ function trait(type: string, field: GrapesField, ctx: () => Ctx) {
       const value = read(component)[field.key]
       if (field.type === 'refs') return ((value as { ref: string }[]) ?? []).map((r) => r.ref).join(',')
       if (field.type === 'list') return JSON.stringify(value ?? [])
-      // "Chọn theo" must show what the block really does before anyone has touched it.
-      if (field.key === 'source' && field.type === 'select') return (value as string) || field.options[0]![0]
+      // A list of choices must show what the block really does before anyone has touched it.
+      if (field.type === 'select') return (value as string) || fallback(type, field.key) || field.options[0]![0]
       if (translated) return wordOf(value, ctx().locale)
       return (value as string) ?? ''
     },
@@ -68,11 +68,29 @@ function trait(type: string, field: GrapesField, ctx: () => Ctx) {
   if (field.type === 'refs') return { ...base, type: 'dd-refs', of: field.of }
   if (field.type === 'media') return { ...base, type: 'dd-media-prop', kind: field.kind }
   if (field.type === 'list') return { ...base, type: 'dd-list', field }
-  return { ...base, type: 'text' }
+  return { ...base, type: field.long ? 'dd-long' : 'text' }
 }
 
 export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
   const { Components, Traits, Blocks } = editor
+
+  // Words with line breaks: a one-line box would join the lines on the first edit.
+  const area = (el: HTMLElement) => (el.matches('textarea') ? el : el.querySelector('textarea')) as HTMLTextAreaElement
+  Traits.addType('dd-long', {
+    createInput() {
+      const box = document.createElement('textarea')
+      box.rows = 5
+      box.style.cssText = 'width:100%;padding:4px;background:transparent;border:1px solid #555;color:inherit;resize:vertical'
+      return box
+    },
+    onEvent({ elInput, component, trait: model }: any) {
+      model.get('setValue')({ component, value: area(elInput).value })
+    },
+    onUpdate({ elInput, component, trait: model }: any) {
+      const box = area(elInput)
+      if (box !== document.activeElement) box.value = model.get('getValue')({ component })
+    },
+  })
 
   Traits.addType('dd-refs', {
     createInput({ trait: model }: any) {
@@ -130,7 +148,7 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
     // Same number of items: refresh values where they stand. Rebuilding would take the cursor away from the
     // box the person has just clicked into, and what they type next would be lost.
     if (box.dataset.count === String(items().length) && box.dataset.lang === ctx().locale) {
-      for (const input of box.querySelectorAll('input')) {
+      for (const input of box.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input,textarea')) {
         if (input === document.activeElement) continue
         const { index, key, translate } = input.dataset
         const value = items()[Number(index)]?.[key!]
@@ -161,7 +179,7 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
           card.append(choose)
           continue
         }
-        const input = document.createElement('input')
+        const input = document.createElement(sub.long ? 'textarea' : 'input')
         input.dataset.index = String(i)
         input.dataset.key = sub.key
         if (sub.translate) input.dataset.translate = '1'

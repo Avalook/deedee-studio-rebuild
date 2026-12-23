@@ -38,6 +38,7 @@ export function ctxOf(puck: { metadata?: Record<string, any>; isEditing?: boolea
   } as Ctx
 }
 
+/** No English words: the Vietnamese ones show. For words that must be absent in English, the English field holds one space. */
 export function t(value: Localized | string | undefined | null, locale: Locale): string {
   if (value == null) return ''
   if (typeof value === 'string') return value
@@ -68,7 +69,7 @@ export const postPath = (p: Post, locale: Locale) => `${locale === 'en' ? '/en' 
 /** `locales`: the languages a post/project exists in. Absent = both. */
 export const inLocale = (item: { locales?: Locale[] }, locale: Locale) => !item.locales?.length || item.locales.includes(locale)
 export const sortedProjects = (ctx: Ctx) => ctx.snapshot.projects.filter((p) => inLocale(p, ctx.locale)).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
-export const sortedPosts = (ctx: Ctx) => ctx.snapshot.posts.filter((p) => inLocale(p, ctx.locale)).sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id))
+export const sortedPosts = (ctx: Ctx) => ctx.snapshot.posts.filter((p) => inLocale(p, ctx.locale)).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
 
 /** ids as stored by the editor: array fields give [{ id }]. */
 export function pick<T extends { id: string }>(all: T[], refs: { ref?: string }[] | undefined): T[] {
