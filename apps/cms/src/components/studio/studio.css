@@ -2,6 +2,7 @@
 .dd-studio__bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--theme-elevation-150); }
 .dd-studio__bar button { cursor: pointer; padding: 4px 10px; }
 .dd-studio__bar button[aria-pressed='true'] { font-weight: 700; text-decoration: underline; }
+.dd-studio__bar select { width: 170px; }
 .dd-studio__gap { flex: 1; }
 .dd-studio__note { padding: 6px 12px; background: var(--theme-success-100); }
 .dd-studio__note--bad { background: var(--theme-error-100); }

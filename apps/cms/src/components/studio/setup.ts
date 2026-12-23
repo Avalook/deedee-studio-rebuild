@@ -1,6 +1,6 @@
 // GrapesJS configuration: blocks, component types, style panel. No editor engine of our own.
 import { parseProps, renderBackground, renderBlock } from '@dd/ui/grapes'
-import { GRAPES_BLOCKS, type GrapesField } from '@dd/ui/grapes/blocks'
+import { GRAPES_BLOCKS, type GrapesField, type GrapesSubField } from '@dd/ui/grapes/blocks'
 import { puckConfig, type Ctx } from '@dd/ui'
 import type { Component, Editor } from 'grapesjs'
 
@@ -34,6 +34,9 @@ export function withWord(value: any, lang: string, text: string, original?: any)
 
 export const defaultOf = fallback
 
+/** What a block shows for one setting: the stored value, or the block's own default until someone changes it. */
+export const shown = (component: Component, key: string): any => read(component)[key] ?? fallback(component.getAttributes()['data-dd'] ?? '', key)
+
 const mediaButton = (text: string, onClick: () => void) => {
   const button = document.createElement('button')
   button.type = 'button'
@@ -43,6 +46,8 @@ const mediaButton = (text: string, onClick: () => void) => {
   return button
 }
 
+const YES_NO: [string, string][] = [['yes', 'Có'], ['no', 'Không']]
+
 /** A setting of a business block, kept inside the data-dd-props attribute. */
 function trait(type: string, field: GrapesField, ctx: () => Ctx) {
   const translated = field.type === 'text' && field.translate
@@ -50,21 +55,23 @@ function trait(type: string, field: GrapesField, ctx: () => Ctx) {
     name: field.key,
     label: field.label,
     getValue: ({ component }: { component: Component }) => {
-      const value = read(component)[field.key]
+      const value = shown(component, field.key)
       if (field.type === 'refs') return ((value as { ref: string }[]) ?? []).map((r) => r.ref).join(',')
       if (field.type === 'list') return JSON.stringify(value ?? [])
-      // A list of choices must show what the block really does before anyone has touched it.
-      if (field.type === 'select') return (value as string) || fallback(type, field.key) || field.options[0]![0]
+      if (field.type === 'yesno') return value === true ? 'yes' : 'no'
+      if (field.type === 'select') return (value as string) || field.options[0]![0]
       if (translated) return wordOf(value, ctx().locale)
       return (value as string) ?? ''
     },
     setValue: ({ component, value }: { component: Component; value: any }) => {
       if (field.type === 'list') return
+      if (field.type === 'yesno') return write(component, field.key, value === 'yes')
       if (field.type === 'refs') return write(component, field.key, String(value).split(',').filter(Boolean).map((ref) => ({ ref })))
       write(component, field.key, translated ? withWord(read(component)[field.key], ctx().locale, value, fallback(type, field.key)) : value)
     },
   }
   if (field.type === 'select') return { ...base, type: 'select', options: field.options.map(([id, label]) => ({ id, label })) }
+  if (field.type === 'yesno') return { ...base, type: 'select', options: YES_NO.map(([id, label]) => ({ id, label })) }
   if (field.type === 'refs') return { ...base, type: 'dd-refs', of: field.of }
   if (field.type === 'media') return { ...base, type: 'dd-media-prop', kind: field.kind }
   if (field.type === 'list') return { ...base, type: 'dd-list', field }
@@ -138,9 +145,13 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
     },
   })
 
+  /** The choice a list item makes, as the id of an option. */
+  const chosen = (sub: GrapesSubField, value: unknown): string =>
+    sub.type === 'yesno' ? (value === true ? 'yes' : 'no') : sub.type === 'select' ? (sub.options.some(([id]) => id === value) ? String(value) : sub.options[0]![0]) : ''
+
   /** Buttons, tiles, laurels: a short list with "add" and "remove". */
   const drawList = (box: HTMLElement, component: Component, field: Extract<GrapesField, { type: 'list' }>) => {
-    const items = () => [...((read(component)[field.key] as any[]) ?? [])]
+    const items = () => [...((shown(component, field.key) as any[]) ?? [])]
     const save = (next: any[]) => {
       write(component, field.key, next)
       drawList(box, component, field)
@@ -148,11 +159,12 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
     // Same number of items: refresh values where they stand. Rebuilding would take the cursor away from the
     // box the person has just clicked into, and what they type next would be lost.
     if (box.dataset.count === String(items().length) && box.dataset.lang === ctx().locale) {
-      for (const input of box.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input,textarea')) {
+      for (const input of box.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input,textarea,select')) {
         if (input === document.activeElement) continue
         const { index, key, translate } = input.dataset
         const value = items()[Number(index)]?.[key!]
-        input.value = translate ? wordOf(value, ctx().locale) : String(value ?? '')
+        if (input instanceof HTMLSelectElement) input.value = chosen(field.fields.find((f) => f.key === key)!, value)
+        else input.value = translate ? wordOf(value, ctx().locale) : String(value ?? '')
       }
       for (const button of box.querySelectorAll<HTMLButtonElement>('button[data-media-of]')) {
         const [index, key, label] = button.dataset.mediaOf!.split('|')
@@ -179,6 +191,22 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
           card.append(choose)
           continue
         }
+        if (sub.type === 'select' || sub.type === 'yesno') {
+          const list = document.createElement('select')
+          list.dataset.index = String(i)
+          list.dataset.key = sub.key
+          list.setAttribute('aria-label', `${sub.label} ${i + 1}`)
+          list.style.cssText = 'width:100%;margin-top:4px;padding:4px;background:#444;border:1px solid #555;color:inherit'
+          for (const [id, label] of sub.type === 'yesno' ? YES_NO : sub.options) list.append(new Option(`${sub.label}: ${label}`, id))
+          list.value = chosen(sub, item[sub.key])
+          list.addEventListener('change', (event) => {
+            event.stopPropagation()
+            change(sub.type === 'yesno' ? list.value === 'yes' : list.value)
+          })
+          card.append(list)
+          continue
+        }
+        if (sub.hidden) continue
         const input = document.createElement(sub.long ? 'textarea' : 'input')
         input.dataset.index = String(i)
         input.dataset.key = sub.key
@@ -239,7 +267,7 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
       init(this: Component) {
         const type = this.getAttributes()['data-dd']
         this.set('name', GRAPES_BLOCKS[type]?.label ?? type)
-        this.set('traits', (GRAPES_BLOCKS[type]?.fields ?? []).map((field) => trait(type, field, ctx)) as any)
+        this.set('traits', (GRAPES_BLOCKS[type]?.fields ?? []).filter((field) => !('hidden' in field && field.hidden)).map((field) => trait(type, field, ctx)) as any)
       },
     },
     view: {
@@ -302,6 +330,8 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
   })
   editor.on('component:selected', (component: Component) => {
     if (component.parent()?.getAttributes()['data-dd-free']) component.set({ dmode: 'absolute' })
+    // A DeeDee block is changed in its settings, not by typing on it: open them right away.
+    if (component.get('type') === 'dd-block') editor.Panels.getButton('views', 'open-tm')?.set('active', true)
   })
 
   const layout = 'Bố cục'

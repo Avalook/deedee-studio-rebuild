@@ -279,7 +279,11 @@ export const ContactForm = block('contactform', {
             data-contact-form data-endpoint={ctx.snapshot.settings.formEndpoint} data-form={p.formId} data-locale={ctx.locale} data-messages={JSON.stringify(messages)}>
             {(p.formFields ?? []).map((f: any, i: number) => {
               const id = `${uid}-${f.key || i}`
-              const common = { id, name: f.key, required: Boolean(f.required), className: 'cf__control', 'aria-describedby': `${id}-error` }
+              // A question added in the editor has no key: it is stored under its Vietnamese wording, the same in both
+              // languages. The forms service knows a contact question by "email" or "sdt" in the name.
+              const words = t(f.label, 'vi').toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').slice(0, 50).replace(/^_|_$/g, '')
+              const name = f.key || `${f.type === 'email' ? 'email_' : f.type === 'tel' ? 'sdt_' : ''}${words}_${i + 1}`
+              const common = { id, name, required: Boolean(f.required), className: 'cf__control', 'aria-describedby': `${id}-error` }
               return (
                 <div key={i} className="cf__field">
                   <label className="cf__label" htmlFor={id}>{tr(f.label)}{f.required ? <span aria-hidden="true"> *</span> : null}</label>

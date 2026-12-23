@@ -1,0 +1,37 @@
+# The real website: open to everyone and to search engines. Used through compose.live.yml.
+# The admin app and the drafts stay hidden from search engines.
+(private) {
+	header X-Robots-Tag "noindex, nofollow"
+	respond /robots.txt "User-agent: *
+Disallow: /
+" 200
+}
+
+www.{$SITE_HOST} {
+	redir https://{$SITE_HOST}{uri} permanent
+}
+
+{$SITE_HOST} {
+	route {
+		respond /robots.txt "User-agent: *
+Allow: /
+Sitemap: https://{$SITE_HOST}/sitemap.xml
+" 200
+		reverse_proxy /contact forms:4410
+		reverse_proxy /submit forms:4410
+		reverse_proxy static:4400
+	}
+}
+
+{$PREVIEW_HOST} {
+	import private
+	reverse_proxy static:4401
+}
+
+{$ADMIN_HOST} {
+	route {
+		import private
+		respond /api/users/first-register* 403
+		reverse_proxy cms:3000
+	}
+}

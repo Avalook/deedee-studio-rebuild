@@ -3,7 +3,7 @@
 import { GRAPES_BLOCKS } from '@dd/ui/grapes/blocks'
 import type { Component, Editor } from 'grapesjs'
 
-import { defaultOf, read, withWord, wordOf, write } from './setup'
+import { defaultOf, read, shown, withWord, wordOf, write } from './setup'
 
 export type Row = { key: string; where: string; vi: string; en: string; stale: boolean; apply: (en: string) => void }
 
@@ -53,7 +53,7 @@ function blockRows(component: Component, type: string, rows: Row[]) {
         })
     }
     if (field.type === 'list') {
-      const items = (read(component)[field.key] as any[]) ?? []
+      const items = (shown(component, field.key) as any[]) ?? []
       items.forEach((item, i) => {
         for (const sub of field.fields) {
           if (sub.type !== 'text' || !sub.translate || sub.key === 'href' || !wordOf(item[sub.key], 'vi')) continue
@@ -64,7 +64,7 @@ function blockRows(component: Component, type: string, rows: Row[]) {
             en: wordOf(item[sub.key], 'en'),
             stale: outdated(wordOf(item[sub.key], 'en'), item[sub.key]?.of, wordOf(item[sub.key], 'vi')),
             apply: (en) => {
-              const next = [...((read(component)[field.key] as any[]) ?? [])]
+              const next = [...((shown(component, field.key) as any[]) ?? [])]
               next[i] = { ...next[i], [sub.key]: { ...(withWord(next[i]?.[sub.key], 'en', en) as object), of: wordOf(item[sub.key], 'vi') } }
               write(component, field.key, next)
             },

@@ -11,6 +11,8 @@ deploy/.run
 deploy/*.local.txt
 deploy/allowed-mails.txt
 backups
+deploy/data
+.serena
 /var
 /var-*
 *.log

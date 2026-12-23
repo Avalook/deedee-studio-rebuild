@@ -1,0 +1,9 @@
+# The real website on a server: no shared password, open to search engines, visits counted.
+# In deploy/.env: COMPOSE_FILE=compose.yml:compose.live.yml and GA_ID=<Google Analytics id>.
+services:
+  cms:
+    environment:
+      GA_ID: ${GA_ID:-}
+  proxy:
+    volumes:
+      - ./Caddyfile.live:/etc/caddy/Caddyfile:ro

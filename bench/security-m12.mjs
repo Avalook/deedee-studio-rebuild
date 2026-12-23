@@ -1,5 +1,5 @@
 // Hostile designs pushed straight at the API (no editor), then checked in what gets stored and published.
-//   scripts/dev.sh start qa && CMS_URL=http://localhost:3700 DD_VAR=$PWD/var-qa SITE_URL=http://localhost:4700 node bench/security-m12.mjs <outDir>
+//   CMS_URL=http://localhost:8082 SITE_URL=http://localhost:8081 SITE_PASS=… DD_VAR=$PWD/deploy node bench/security-m12.mjs <outDir>
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright'
@@ -47,7 +47,14 @@ for (let i = 0; i < 120; i++) {
 }
 
 const browser = await chromium.launch({ channel: 'chrome' })
-const page = await browser.newPage()
+const page = await browser.newPage({ httpCredentials: process.env.SITE_PASS ? { username: 'deedee', password: process.env.SITE_PASS } : undefined })
+// Whatever happens, the hostile page must not stay behind.
+process.on('uncaughtException', async (error) => {
+  console.error(error)
+  await call(`/api/pages/${id}`, { method: 'DELETE', token }).catch(() => {})
+  await call('/api/releases/publish', { method: 'POST', token, json: {} }).catch(() => {})
+  process.exit(1)
+})
 const outside = []
 page.on('request', (r) => { if (/evil\.example/.test(r.url())) outside.push(r.url()) })
 page.on('dialog', (d) => void d.dismiss())

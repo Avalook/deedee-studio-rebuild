@@ -169,7 +169,8 @@ export async function buildSnapshot(
       slug: loc(p.slug),
       title: loc(p.title),
       ...seo(p.seo),
-      layout: p.layout ?? { root: { props: {} }, content: [] },
+      // A page moved to the studio keeps its old layout in the CMS as a way back; the site does not need it.
+      layout: (p.engine !== 'grapes' && p.layout) || { root: { props: {} }, content: [] },
       ...(p.engine === 'grapes' ? { engine: 'grapes' as const, design: publicDesign(p.design) } : {}),
     })),
   }

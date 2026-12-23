@@ -1,11 +1,10 @@
 // Server-side rules for the public contact forms: body = { form, locale, page, company_site, fields: {key: value} }.
 
-/** Forms whose essential keys are known (see SHORT_FORM_FIELDS in @dd/ui). */
-const REQUIRED = {
-  'contact-short-form': ['ho_ten', 'email_6a7e', 'sdt_zalo_whats_app_telegram'],
-}
+// Which questions must be answered is set in the editor and checked in the browser. Here only one thing is asked for:
+// a way to answer the visitor. A list of required keys would refuse every message once someone edits the form.
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const PHONE = /^[\d\s+().-]{6,30}$/
+/** The question offers Telegram: a handle counts, as in the browser (client.ts). */
+const PHONE = /^([\d\s+().-]{6,30}|@\w{4,32})$/
 
 export function validate(input) {
   const errors = {}
@@ -37,7 +36,6 @@ export function validate(input) {
       else errors[key] = 'phone'
     }
   }
-  for (const key of REQUIRED[form] ?? []) if (!fields[key]) errors[key] ??= 'required'
   if (!contact && !Object.keys(errors).length) errors.contact = 'required'
 
   return {

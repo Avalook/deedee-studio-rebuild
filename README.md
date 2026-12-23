@@ -1,75 +1,43 @@
-# DeeDee rebuild — POC M1
+# Website DeeDee Animation Studio, bản mới
 
-Bản thử nghiệm chạy **chỉ trên máy này**: Payload 3.97 (quản trị) + Puck 0.24.3 (kéo thả) + Astro 7 (web tĩnh) + dịch vụ form riêng. Không đụng web thật, không push GitHub, không dùng khoá production.
+Web công khai tĩnh, trang quản trị có trình kéo thả, form liên hệ. Chạy trọn trong Docker. **Chưa thay deedeestudio.net.**
 
-## Mở dùng (cho Tuyền và PM)
-
-Cần Docker đang chạy. Trong Terminal:
-
-```bash
-cd ~/Projects/deedee-rebuild-poc && scripts/dev.sh start
-```
-
-| Việc | Địa chỉ |
+| Bạn là | Đọc |
 |---|---|
-| Trang quản trị | http://localhost:3400/admin |
-| Website đã đăng | http://localhost:4400/ |
-| Bản xem trước | bấm "Xem trước" trong trang quản trị |
+| Người sửa web | [Hướng dẫn sử dụng](docs/HUONG-DAN-SU-DUNG.md) |
+| Người nhận bàn giao, người quyết định thay web cũ | [Chuyển giao](docs/CHUYEN-GIAO.md) |
+| Người cài máy chủ | [deploy/README.md](deploy/README.md) |
+| Lập trình viên | [Kiến trúc](docs/ARCHITECTURE.md), [Mô hình dữ liệu](docs/DATA-MODEL.md) |
 
-Tài khoản (admin, editor, designer) nằm trong `var/ACCOUNTS.local.txt`, chỉ có trên máy này.
+## Chạy trên Mac
 
-Dừng:
+Mở Docker Desktop, rồi nhấp đúp `Start-DeeDee.command`.
 
-```bash
-cd ~/Projects/deedee-rebuild-poc && scripts/dev.sh stop
-```
+| | Địa chỉ |
+|---|---|
+| Website | http://localhost:8081 |
+| Trang quản trị | http://localhost:8082/admin |
 
-## Làm thử 5 việc
+Mật khẩu: `deploy/site-password.local.txt` (web) và `deploy/ACCOUNTS.local.txt` (quản trị). Hai tệp chỉ có trên máy, không lên Git.
 
-1. **Sửa dự án:** Quản trị → Dự án → CHIVALWARE → đổi ảnh bìa → *Publish changes* → nút **Đăng website**. Ảnh đổi ở trang chủ, danh sách và chi tiết.
-2. **Sửa bố cục:** Quản trị → Trang → chọn trang → **Mở trình chỉnh sửa**. Kéo khối từ cột trái, sửa thuộc tính ở cột phải.
-3. **Trang mới:** trong trình chỉnh sửa bấm **Trang mới**.
-4. **Đăng:** **Lưu nháp** → **Duyệt đăng** → về Quản trị bấm **Đăng website**.
-5. **Quay lại:** bảng đăng bài trong Quản trị → chọn bản cũ → Quay lại.
-
-Góc trên trang quản trị có ô **Locale** và nó nhớ lần chọn trước. Ô tiêu đề trống thường là do đang ở English. Bài mới phải tạo ở Tiếng Việt.
-
-Xem form khách đã gửi (chưa có màn hình quản trị):
-
-```bash
-docker exec deedee_poc_db psql -U poc -d deedee_forms -c "select created_at, form, fields from form_submissions order by created_at desc limit 20"
-```
-
-Form chặn quá 5 lần gửi trong 10 phút từ một máy.
-
-## Cài lại từ đầu
-
-```bash
-export PATH="$HOME/Library/pnpm/nodejs/24.22.3/bin:$PATH"
-pnpm install
-docker run -d --name deedee_poc_db -e POSTGRES_PASSWORD=poc_local_only -e POSTGRES_USER=poc -e POSTGRES_DB=deedee_poc -p 127.0.0.1:55910:5432 -v deedee_poc_pg:/var/lib/postgresql/data postgres:17
-node apps/web/scripts/build-fixture.mjs
-scripts/dev.sh start --build
-node scripts/seed.mjs
-```
-
-`apps/cms/.env` cần `DATABASE_URL` và `PAYLOAD_SECRET` (xem `apps/cms/.env.example`). `build-fixture.mjs` đọc hai thư mục nguồn chỉ có trên máy này (bản clone production và bản demo); `apps/web/fixtures/snapshot.json` đã có sẵn, còn media nằm trong `var/fixture-media/` (không vào Git).
-
-Môi trường đã chạy: macOS (Darwin 27.2), Node 24.22.3, pnpm 10.33.0, Docker 29.4.3, Postgres 17, Google Chrome.
+Máy mới chưa có nội dung: đặt một bản sao lưu vào `deploy/data` trước lần chạy đầu. Gói bàn giao đã có sẵn.
 
 ## Kiểm thử
 
+Cần Node 24.22.3, pnpm 10.33.0, Google Chrome và web đang chạy. Cài thư viện một lần bằng `pnpm install`, rồi đặt biến môi trường:
+
+```bash
+export CMS_URL=http://localhost:8082 SITE_URL=http://localhost:8081 DD_VAR=$PWD/deploy SITE_PASS=$(awk '{print $NF}' deploy/site-password.local.txt)
+```
+
 | Lệnh | Kiểm gì |
 |---|---|
-| `node bench/acceptance.mjs <thư-mục-kết-quả> <thư-mục-tạm>` | 12 tình huống xuất bản |
-| `node bench/editor-ui.mjs <thư-mục-kết-quả>` | Kéo thả thật trong trình chỉnh sửa, có quay video |
-| `node bench/perf.mjs <config.json> <out.json>` | Đo tốc độ |
-| `node bench/shots.mjs <config.json> <thư-mục>` | Ảnh đối chiếu nhiều khổ màn hình |
-| `node bench/parity.mjs <thư-mục> [trang,…] [bề-ngang,…]` | Ảnh web cũ và web mới cạnh nhau, tràn ngang, ảnh vỡ, lỗi JavaScript |
-| `node bench/parity-text.mjs <đường-dẫn> [bề-ngang]` | Vị trí và kiểu của từng dòng chữ so với web cũ |
-| `node bench/effects.mjs` | 17 hiệu ứng và thao tác: dải chạy, rê chuột, tab, số trang, phóng ảnh, menu… |
-| `scripts/backup.sh`, `scripts/restore.sh`, `node scripts/export.mjs` | Sao lưu, khôi phục, xuất dữ liệu |
+| `deploy/ci-local.sh` | Kiểu dữ liệu, bài kiểm đơn vị, dựng app và web |
+| `node bench/studio-pages.mjs` | Mọi trang mở được trong trình kéo thả và lưu không mất gì |
+| `node bench/studio-ui.mjs /tmp/dd-ui` | Thao tác kéo thả thật, phân quyền, đăng bài |
+| `node bench/effects.mjs` | 17 hiệu ứng và thao tác trên web |
+| `node bench/staging-check.mjs` | Toàn hệ thống: quyền, form, đăng, quay lại |
+| `node bench/security-m12.mjs /tmp/dd-sec` | Mã độc gửi thẳng vào API |
+| `node bench/parity.mjs /tmp/dd-parity` | So với deedeestudio.net: chiều cao, tràn ngang, ảnh vỡ |
 
-## Tài liệu
-
-`docs/BAO-CAO-M1.html` (tổng hợp) · `docs/ARCHITECTURE.md` · `docs/DATA-MODEL.md` · `docs/EDITING-CAPABILITIES.md` · `docs/PERFORMANCE.md` · `docs/SPIKES.md` · `docs/COSTS-AND-LOCKIN.md` · `docs/LIMITATIONS.md`
+Các bài kiểm tạo trang thử rồi tự xoá, và có đăng web. Chỉ chạy trên máy thử, không chạy trên web thật.

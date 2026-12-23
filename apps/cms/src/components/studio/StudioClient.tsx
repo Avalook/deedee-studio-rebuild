@@ -3,6 +3,7 @@
 import { useListDrawer } from '@payloadcms/ui'
 import type { Ctx } from '@dd/ui'
 import { renderChrome, renderDesignPage } from '@dd/ui/grapes'
+import { HEADER_ATTR, headerOf, HEADERS, type HeaderLook } from '@dd/ui/grapes/blocks'
 import type { Locale, Snapshot } from '@dd/ui/types'
 import type { Component, Editor } from 'grapesjs'
 import 'grapesjs/dist/css/grapes.min.css'
@@ -20,7 +21,7 @@ type Props = {
   snapshot: Snapshot
   userCanPublish: boolean
 }
-type Version = { id: string; updatedAt: string; status: string }
+type Version = { id: string; updatedAt: string; status: string; engine?: string }
 type Preview = { lang: Locale; width: number; designs: Record<Locale, Stored> }
 
 const time = (iso: string) => new Date(iso).toLocaleString('vi-VN')
@@ -58,6 +59,26 @@ function refreshImages(editor: Editor, ctx: Ctx) {
   walk(editor.getWrapper()!)
 }
 
+/**
+ * Fill the canvas from a stored design. A page written by a script has markup but no editor project: it is read
+ * from the markup. (An empty project would open as an empty page, and saving that would wipe the real one.)
+ */
+function fill(editor: Editor, stored: Stored | undefined) {
+  if (stored?.project && Object.keys(stored.project).length) {
+    editor.loadProjectData(structuredClone(stored.project))
+    return
+  }
+  const wrapper = editor.getWrapper()!
+  const body = new DOMParser().parseFromString(stored?.html ?? '', 'text/html').body
+  const only = body.children.length === 1 ? body.children[0]! : null
+  const box = only?.classList.contains('dd-design') ? only : null
+  const header = box?.getAttribute(HEADER_ATTR)
+  if (header) wrapper.addAttributes({ [HEADER_ATTR]: header })
+  else wrapper.removeAttributes(HEADER_ATTR)
+  editor.setComponents((box ?? body).innerHTML)
+  editor.setStyle(stored?.css ?? '')
+}
+
 /** Show the site's header and footer around the page being built. They are pictures: not selectable, not saved. */
 function showChrome(editor: Editor, ctx: Ctx) {
   const root = editor.getWrapper()?.getEl()
@@ -73,7 +94,7 @@ function showChrome(editor: Editor, ctx: Ctx) {
       '[data-gjs-type=wrapper]>:is(h1,h2,h3,h4,p,ul,ol){padding-inline:24px}[data-gjs-type=wrapper]>a{margin-inline:24px}[data-gjs-type=wrapper]>img{max-width:calc(100% - 48px);margin-inline:24px}'
     doc.head.append(aids)
   }
-  const chrome = renderChrome(ctx)
+  const chrome = renderChrome(ctx, editor.getWrapper()!.getAttributes()[HEADER_ATTR])
   const [top, bottom] = [chrome.top, chrome.bottom].map((html) => {
     const box = doc.createElement('div')
     box.setAttribute('data-dd-chrome', '')
@@ -95,6 +116,9 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
   const editorRef = useRef<Editor | null>(null)
   const [ready, setReady] = useState(false)
   const [locale, setLocale] = useState<Locale>('vi')
+  const [header, setHeader] = useState<HeaderLook>('cream')
+  /** The website is being rebuilt with what has been approved. */
+  const [publishing, setPublishing] = useState(false)
   const [status, setStatus] = useState(page.status)
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -139,9 +163,8 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
 
   const load = useCallback((editor: Editor, lang: Locale) => {
     ctx.current.locale = lang
-    const stored = designs.current[lang] ?? designs.current.vi
-    if (stored?.project) editor.loadProjectData(structuredClone(stored.project))
-    else editor.setComponents('')
+    fill(editor, designs.current[lang] ?? designs.current.vi)
+    setHeader(headerOf(editor.getWrapper()!.getAttributes()[HEADER_ATTR]))
     refreshImages(editor, ctx.current)
     editor.UndoManager.clear()
     dirty.current = false
@@ -275,7 +298,7 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
       // A backup that has not been brought back yet stays until the person decides.
       if (!recoverable) localStorage.removeItem(backupKey)
       const what = separate ? `bản ${locale.toUpperCase()}` : 'trang (cả VI và EN)'
-      const done = approve ? `Đã lưu và duyệt đăng ${what}. Vào Bảng điều khiển bấm "Đăng website".` : 'Đã lưu nháp.'
+      const done = approve ? `Đã lưu và duyệt đăng ${what}. Bấm "Đăng website" để đưa lên.` : 'Đã lưu nháp.'
       setNote(
         broken.length
           ? { bad: true, text: `${done} NHƯNG có link không dẫn tới trang nào: ${broken.join(', ')}. Sửa trước khi đăng, nếu không cả lần đăng sẽ bị dừng.` }
@@ -286,6 +309,40 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
       setNote({ bad: true, text: `${(e as Error).message} Bản đang sửa được giữ trong trình duyệt này.` })
     } finally {
       setBusy(false)
+    }
+  }
+
+  const changeHeader = (value: string) => {
+    const editor = editorRef.current!
+    editor.getWrapper()!.addAttributes({ [HEADER_ATTR]: headerOf(value) })
+    setHeader(headerOf(value))
+    dirty.current = true
+    showChrome(editor, ctx.current)
+  }
+
+  /** The same button as on the dashboard: puts everything approved on the website, not only this page. */
+  const publish = async () => {
+    const left = dirty.current ? 'Trang này còn thay đổi CHƯA LƯU, sẽ không lên web.\n\n' : status !== 'published' ? 'Bản nháp mới nhất của trang này CHƯA DUYỆT, sẽ không lên web.\n\n' : ''
+    if (!window.confirm(`${left}Đưa mọi nội dung đã duyệt lên website?`)) return
+    setPublishing(true)
+    setNote({ text: 'Đang đăng website, thường mất dưới một phút…' })
+    try {
+      const res = await fetch('/api/releases/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json.message ?? json.errors?.[0]?.message ?? `Lỗi ${res.status}`)
+      for (;;) {
+        await new Promise((done) => setTimeout(done, 1500))
+        const state = await fetch('/api/releases/status').then((r) => r.json())
+        const release = state.releases?.find((r: { id: string }) => r.id === json.releaseId)
+        if (!release || release.status === 'building') continue
+        if (release.status === 'failed') throw new Error(`Đăng không thành công, website cũ vẫn giữ nguyên. ${String(release.error ?? '').slice(0, 300)}`)
+        setNote({ text: 'Website đã cập nhật.' })
+        break
+      }
+    } catch (e) {
+      setNote({ bad: true, text: (e as Error).message })
+    } finally {
+      setPublishing(false)
     }
   }
 
@@ -378,7 +435,8 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
   const showVersions = async () => {
     if (versions) return setVersions(null)
     const res = await fetch(`/api/pages/${page.id}/editor-versions`)
-    setVersions((await res.json()).versions)
+    // A version from before the page moved to this studio cannot be opened here (admins: "Versions" tab of the page).
+    setVersions((await res.json()).versions.filter((v: Version) => v.engine === 'grapes'))
   }
 
   const recover = () => {
@@ -389,6 +447,8 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
     ctx.current.locale = recoverable.locale
     editor.loadProjectData(recoverable.project)
     refreshImages(editor, ctx.current)
+    setHeader(headerOf(editor.getWrapper()!.getAttributes()[HEADER_ATTR]))
+    setTimeout(() => editorRef.current && showChrome(editorRef.current, ctx.current), 300)
     dirty.current = true
     setRecoverable(null)
     setNote({ text: 'Đã lấy lại bản chưa lưu. Xem kỹ rồi bấm lưu.' })
@@ -414,10 +474,15 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
   return (
     <div className="dd-studio">
       <div className="dd-studio__bar">
-        {/* The dashboard holds "Đăng website". */}
         <a href="/admin">← Quản trị</a>
         <strong>{page.title}</strong>
         <span>{status === 'published' ? 'Đã duyệt' : 'Nháp'}</span>
+        <label>
+          Đầu trang{' '}
+          <select value={header} disabled={!ready} onChange={(e) => changeHeader(e.target.value)}>
+            {HEADERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
         <span className="dd-studio__gap" />
         {separate ? (
           <>
@@ -441,6 +506,7 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
         <button type="button" onClick={showVersions}>Phiên bản</button>
         {button('Lưu nháp', () => save(false), busy)}
         {userCanPublish && button('Lưu & duyệt đăng', () => save(true), busy)}
+        {userCanPublish && button('Đăng website', publish, busy || publishing)}
       </div>
       {note && <div className={`dd-studio__note${note.bad ? ' dd-studio__note--bad' : ''}`} role="status">{note.text}</div>}
       {versions && (

@@ -16,7 +16,7 @@ export function sanitizeDesignHtml(html: string): string {
   return sanitizeHtml(html.slice(0, 2_000_000), {
     allowedTags: TAGS,
     allowedAttributes: {
-      '*': ['id', 'class', 'data-dd', 'data-dd-props', 'data-media', 'data-dd-free', 'data-en', 'data-en-of', 'lang', 'title', 'aria-label'],
+      '*': ['id', 'class', 'data-dd', 'data-dd-props', 'data-media', 'data-dd-free', 'data-dd-header', 'data-en', 'data-en-of', 'lang', 'title', 'aria-label'],
       a: ['href', 'target', 'rel'],
       img: ['src', 'alt', 'width', 'height', 'loading'],
     },
@@ -81,10 +81,10 @@ export function sanitizeProject(value: unknown): unknown {
   )
 }
 
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
-
-/** Every id a design mentions: backgrounds, pictures and the settings of business blocks. */
+/**
+ * Every id a design mentions: backgrounds, pictures and the settings of business blocks. Settings are JSON inside
+ * an attribute, so each of their words stands between two quotes; ids come in more than one form (UUID, "m-…").
+ */
 export const mediaIdsIn = (html: string): string[] => [
-  ...[...html.matchAll(/data-media="([^"]+)"/g)].map((m) => m[1]!),
-  ...(html.match(UUID) ?? []),
+  ...new Set([...html.matchAll(/data-media="([^"]+)"/g), ...html.matchAll(/&quot;([\w-]+)(?=&quot;)/g)].map((m) => m[1]!)),
 ]

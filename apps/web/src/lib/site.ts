@@ -5,7 +5,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Render } from '@puckeditor/core/rsc'
 import { migrateLayout, puckConfig, shield, type Ctx } from '@dd/ui'
-import { renderDesignPage } from '@dd/ui/grapes'
+import { blockHtml, blockProps, renderDesignPage } from '@dd/ui/grapes'
 import type { Locale, Localized, Page, Snapshot } from '@dd/ui/types'
 import archives from '../data/archives.json'
 
@@ -74,8 +74,11 @@ export function routes(snapshot: Snapshot): Route[] {
   }
   // Old category and tag addresses: the news page's card grid, limited to the posts that page used to list.
   const news = snapshot.pages.find((p) => p.slug.vi === 'news')
-  const cards = news?.layout?.content.find((b) => b.type === 'NewsList')
-  if (news && cards) {
+  if (news) {
+    const cards = (locale: Locale) => {
+      const design = (locale === 'en' && news.design?.en) || news.design?.vi
+      return design ? blockProps(design.html, 'NewsList') : (news.layout?.content.find((b) => b.type === 'NewsList')?.props ?? {})
+    }
     const known = new Set(snapshot.posts.map((p) => p.id))
     for (const archive of archives) {
       const posts = archive.posts.filter((id) => known.has(id))
@@ -83,8 +86,8 @@ export function routes(snapshot: Snapshot): Route[] {
       const locale: Locale = archive.path.startsWith('en/') ? 'en' : 'vi'
       const rest = archive.path.replace(/^en\//, '')
       const heading = { vi: archive.title, en: archive.title }
-      const block = { ...cards, props: { ...cards.props, titleBig: heading, look: 'page', source: 'ids', posts: posts.map((ref) => ({ ref })) } }
-      const page = { ...news, layout: { ...news.layout!, content: [block] } }
+      const html = blockHtml('NewsList', { ...cards(locale), titleBig: heading, look: 'page', source: 'ids', posts: posts.map((ref) => ({ ref })) })
+      const page: Page = { ...news, engine: 'grapes', design: { vi: { html, css: '' } } }
       add({ vi: rest, en: rest }, page, () => ({ title: titled(archive.title), description: '' }), [locale])
     }
   }

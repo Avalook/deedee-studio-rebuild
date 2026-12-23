@@ -27,7 +27,11 @@ export default buildConfig({
     importMap: { baseDir: path.resolve(dirname) },
     components: {
       beforeDashboard: ['/components/PublishPanel#PublishPanel'],
-      views: { studio: { Component: '/components/studio/StudioView#StudioView', path: '/studio/:id' } },
+      afterNavLinks: ['/components/ContactsLink#ContactsLink'],
+      views: {
+        studio: { Component: '/components/studio/StudioView#StudioView', path: '/studio/:id' },
+        contacts: { Component: '/components/ContactsView#ContactsView', path: '/lien-he' },
+      },
     },
     meta: { titleSuffix: ' · DeeDee CMS' },
   },

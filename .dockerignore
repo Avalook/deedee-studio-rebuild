@@ -12,3 +12,6 @@ var
 var-*
 .git
 backups
+deploy/data
+.serena
+docs

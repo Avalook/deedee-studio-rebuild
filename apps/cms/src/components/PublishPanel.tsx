@@ -12,6 +12,7 @@ type Release = {
   error?: string
   createdAt: string
 }
+type PageRow = { id: string; kind: string; title?: string; slug?: string; _status?: string }
 type Status = {
   busy: string | null
   canPublish: boolean
@@ -20,6 +21,16 @@ type Status = {
   releases: Release[]
 }
 
+/** The menu on the left starts closed on a laptop screen: the everyday places are here too. */
+const SECTIONS = [
+  ['collections/projects', 'Dự án'],
+  ['collections/posts', 'Bài viết'],
+  ['collections/testimonials', 'Nhận xét khách hàng'],
+  ['collections/partners', 'Đối tác'],
+  ['collections/media', 'Thư viện ảnh / video'],
+  ['globals/settings', 'Cài đặt website (menu, chân trang)'],
+  ['lien-he', 'Khách liên hệ'],
+]
 const ACTION = { preview: 'Xem trước', publish: 'Đăng website', rollback: 'Quay lại' }
 const STATE = {
   building: 'Đang build…',
@@ -32,6 +43,17 @@ const STATE = {
 export function PublishPanel() {
   const [data, setData] = useState<Status | null>(null)
   const [message, setMessage] = useState('')
+  const [pages, setPages] = useState<PageRow[]>([])
+
+  useEffect(() => {
+    fetch('/api/pages?draft=true&depth=0&locale=vi&limit=200&sort=title')
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then(({ docs }: { docs: PageRow[] }) =>
+        // The two templates have no page of their own. The home page comes first.
+        setPages(docs.filter((p) => !p.kind.endsWith('-template')).sort((a, b) => Number(b.kind === 'home') - Number(a.kind === 'home'))),
+      )
+      .catch(() => setMessage('Không đọc được danh sách trang. Tải lại trang này.'))
+  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -89,8 +111,26 @@ export function PublishPanel() {
   const busy = Boolean(data?.busy)
   return (
     <section style={{ marginBottom: 32 }}>
-      <h2>Trang mới</h2>
-      <Button onClick={newPage}>Tạo trang mới bằng kéo thả</Button>
+      <h2>Sửa nội dung</h2>
+      <p style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 24px' }}>
+        {SECTIONS.map(([href, label]) => (
+          <a key={href} href={`/admin/${href}`}>{label}</a>
+        ))}
+      </p>
+      <h2>Sửa trang</h2>
+      <p>Bấm vào tên trang để mở trình kéo thả.</p>
+      <ul style={{ listStyle: 'none', margin: '0 0 12px', padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '6px 24px' }}>
+        {pages.map((p) => (
+          <li key={p.id}>
+            <a href={`/admin/studio/${encodeURIComponent(p.id)}`}>{p.kind === 'home' ? 'Trang chủ' : p.title || p.slug}</a>{' '}
+            <small style={{ opacity: 0.7 }}>
+              /{p.slug ?? ''}
+              {p._status === 'published' ? '' : ' · nháp'}
+            </small>
+          </li>
+        ))}
+      </ul>
+      <Button onClick={newPage}>Tạo trang mới</Button>
       <h2>Đăng website</h2>
       <p>
         Lưu nháp → <b>Xem trước</b> (gồm cả bản nháp) → <b>Đăng website</b> (chỉ nội dung đã duyệt).

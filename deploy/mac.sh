@@ -7,8 +7,10 @@ cd "$(dirname "$0")"
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/Library/pnpm/nodejs/24.22.3/bin"
 export COMPOSE_FILE=compose.yml:compose.mac.yml COMPOSE_ENV_FILES=.env.local
 RUN=.run
-M12="${M12_DIR:-$HOME/Projects/deedee-rebuild-poc-m12}"
-TUNNELS="web:8081 admin:8082"
+export WEB_PORT=${WEB_PORT:-8081} ADMIN_PORT=${ADMIN_PORT:-8082}
+IMAGE="deedee-staging:${RELEASE_TAG:-latest}"
+TUNNELS="web:$WEB_PORT admin:$ADMIN_PORT"
+WEB="http://127.0.0.1:$WEB_PORT/" ADMIN="http://127.0.0.1:$ADMIN_PORT/api/users/init"
 mkdir -p "$RUN"
 
 docker_up() {
@@ -137,8 +139,8 @@ start_tunnels() {
 
 show() {
   local web admin
-  web=$(cat "$RUN/web.url" 2>/dev/null || echo http://localhost:8081)
-  admin=$(cat "$RUN/admin.url" 2>/dev/null || echo http://localhost:8082)
+  web=$(cat "$RUN/web.url" 2>/dev/null || echo "http://localhost:$WEB_PORT")
+  admin=$(cat "$RUN/admin.url" 2>/dev/null || echo "http://localhost:$ADMIN_PORT")
   echo
   echo "Website:  $web"
   echo "Quản trị: $admin/admin"
@@ -152,21 +154,14 @@ start() {
   first_env
   # Rebuilt every time so that code changes apply; with nothing changed it takes seconds.
   if ! docker compose build cms >"$RUN/build.log" 2>&1; then
-    docker image inspect deedee-staging:latest >/dev/null 2>&1 || { echo "Build lỗi, xem deploy/$RUN/build.log" >&2; exit 1; }
+    docker image inspect "$IMAGE" >/dev/null 2>&1 || { echo "Build lỗi, xem deploy/$RUN/build.log" >&2; exit 1; }
     echo "Không build được bản mới, chạy bản cũ (xem deploy/$RUN/build.log)."
   fi
   if ! has_content; then
-    echo "Lần đầu: nạp nội dung từ $M12 (database m12_studio)…"
-    rm -f ACCOUNTS.local.txt ACCOUNTS.local.txt.pending
-    local data
-    data=$(mktemp -d)
-    docker start deedee_poc_db >/dev/null
-    for _ in $(seq 1 30); do docker exec deedee_poc_db pg_isready -U poc -q && break; sleep 1; done
-    ./export-data.sh m12_studio "$M12/var-studio" "$data" >/dev/null
-    ./import-data.sh "$data"
-    rm -rf "$data"
-    # Old release rows point at files that stayed behind.
-    docker compose exec -T db psql -U poc -d deedee -qc "delete from releases" >/dev/null
+    [ -d data ] || { echo "Máy này chưa có nội dung: đặt một bản sao lưu vào thư mục deploy/data rồi chạy lại." >&2; exit 1; }
+    echo "Lần đầu: nạp nội dung từ deploy/data…"
+    ./import-data.sh data
+    if [ -f data/ACCOUNTS.local.txt ]; then (umask 077; cp data/ACCOUNTS.local.txt ACCOUNTS.local.txt); fi
   fi
   stop_tunnels
   local tunnelled=""
@@ -174,17 +169,20 @@ start() {
   up
   # It reads its mounted Caddyfile only when it starts.
   docker compose up -d --force-recreate --no-deps proxy >"$RUN/up.log" 2>&1
-  wait_url http://127.0.0.1:8082/api/users/init
-  wait_url http://127.0.0.1:8081/ 401
-  SITE_PASS=$(sed -n 's/.*mật khẩu //p' site-password.local.txt) node mac-accounts.mjs "$M12/var-studio/ACCOUNTS.local.txt" ACCOUNTS.local.txt
+  wait_url "$ADMIN"
+  wait_url "$WEB" 401
+  if ! docker compose exec -T cms test -e /app/var/current; then
+    [ -f ACCOUNTS.local.txt ] || { echo "Chưa đăng web lần nào và không có deploy/ACCOUNTS.local.txt: vào trang quản trị bấm \"Đăng website\"." >&2; show; return; }
+    docker compose exec -T cms node /app/deploy/first-publish.mjs <ACCOUNTS.local.txt
+  fi
   # Until strangers are proven locked out, leaving this script by any road closes the tunnels.
   trap stop_tunnels EXIT
   trap 'exit 1' INT TERM HUP
   if start_tunnels; then
     tunnelled=1
     ADMIN_URL=$(cat "$RUN/admin.url") SITE_URL=$(cat "$RUN/web.url") PREVIEW_URL=$(cat "$RUN/web.url") docker compose up -d >"$RUN/up.log" 2>&1 || { cat "$RUN/up.log" >&2; stop_tunnels; exit 1; }
-    wait_url http://127.0.0.1:8082/api/users/init
-    wait_url http://127.0.0.1:8081/ 401
+    wait_url "$ADMIN"
+    wait_url "$WEB" 401
     if ! locked; then
       tunnelled=""
       stop_tunnels
@@ -221,7 +219,7 @@ status() {
       echo "tunnel $name: đóng"
     fi
   done
-  curl -s -o /dev/null --max-time 5 http://127.0.0.1:8082/api/users/init && show || echo "App quản trị không trả lời."
+  curl -s -o /dev/null --max-time 5 "$ADMIN" && show || echo "App quản trị không trả lời."
 }
 
 case "${1:-}" in

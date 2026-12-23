@@ -9,7 +9,7 @@ import { Page } from '../blocks/chrome'
 import { BgVideo, Img } from '../blocks/media'
 import { href, type Ctx } from '../lib/ctx'
 import { safeId } from '../lib/style'
-import { cleanProps, GRAPES_BLOCKS } from './blocks'
+import { cleanProps, GRAPES_BLOCKS, HEADER_ATTR, headerOf } from './blocks'
 
 const attr = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
@@ -103,9 +103,24 @@ export function expandDesign(html: string, ctx: Ctx): string {
   return root.toString()
 }
 
+/** Settings of the first block of a type on a page, as stored (another page may borrow its words). */
+export function blockProps(html: string, type: string): Record<string, unknown> {
+  const node = parse(html).querySelectorAll('[data-dd]').find((n) => n.getAttribute('data-dd') === type)
+  return parseProps(node?.getAttribute('data-dd-props'))
+}
+
+/** One block as a design holds it. */
+export const blockHtml = (type: string, props: object) => `<div data-dd="${attr(type)}" data-dd-props="${attr(JSON.stringify(props))}"></div>`
+
+/** `darkPhone` follows from the choice: the two dark looks are black on phones. */
+const frame = (value: unknown) => {
+  const header = headerOf(value)
+  return { header, darkPhone: header === 'dark' || header === 'overlay-desktop', footer: true }
+}
+
 /** The site header and footer as two pieces of markup, for the studio to show around the canvas. */
-export function renderChrome(ctx: Ctx): { top: string; bottom: string } {
-  const html = renderToStaticMarkup(createElement(Page, { ctx, header: 'cream', footer: true, children: createElement('dd-slot') }))
+export function renderChrome(ctx: Ctx, header?: unknown): { top: string; bottom: string } {
+  const html = renderToStaticMarkup(createElement(Page, { ctx, ...frame(header), children: createElement('dd-slot') }))
   const [before = '', after = ''] = html.split('<dd-slot></dd-slot>')
   return {
     top: before.replace(/<main[^>]*>$/, '').replace(/^<div[^>]*>/, ''),
@@ -115,11 +130,11 @@ export function renderChrome(ctx: Ctx): { top: string; bottom: string } {
 
 /** Whole page body with the site header and footer. html/css must already be sanitised (the CMS does that). */
 export function renderDesignPage(design: { html: string; css: string }, ctx: Ctx): string {
+  const box = parse(design.html).firstChild as HTMLElement | undefined
   return renderToStaticMarkup(
     createElement(Page, {
       ctx,
-      header: 'cream',
-      footer: true,
+      ...frame(box?.getAttribute?.(HEADER_ATTR)),
       children: [
         createElement('style', { key: 'css', dangerouslySetInnerHTML: { __html: design.css } }),
         createElement('div', { key: 'html', dangerouslySetInnerHTML: { __html: expandDesign(design.html, ctx) } }),

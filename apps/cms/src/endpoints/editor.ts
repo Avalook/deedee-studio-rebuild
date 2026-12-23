@@ -100,7 +100,7 @@ export const editorEndpoints: Endpoint[] = [
       if (!title || !slug) throw new APIError('Cần tiêu đề và đường dẫn.', 400, null, true)
       const id = await copyPage(
         req,
-        { kind: 'landing', layout: blank(), engine: engine === 'grapes' ? 'grapes' : 'puck' },
+        { kind: 'landing', layout: blank(), engine: engine === 'puck' ? 'puck' : 'grapes' },
         { vi: title },
         { vi: slug },
       )
@@ -226,6 +226,7 @@ export const editorEndpoints: Endpoint[] = [
           id: v.id,
           updatedAt: v.updatedAt,
           status: v.version?._status,
+          engine: v.version?.engine ?? 'puck',
           blocks: v.version?.layout?.content?.length ?? 0,
         })),
       })
