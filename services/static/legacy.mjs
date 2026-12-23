@@ -10,8 +10,9 @@ const tidy = (part, and) =>
     .replace(/-{2,}/g, '-')
     .replace(/^-|-$/g, '')
 
-// Second copies of a page on the old site. /aboutus and /careers were drafts of /studio and /carrers.
-const SAME_PAGE = { aboutus: 'studio', careers: 'carrers', activities: 'news' }
+// Second copies of a page on the old site. /aboutus and /careers were drafts of /studio and /carrers;
+// /blog already forwarded to /news, and /explore was the blog's earlier name.
+const SAME_PAGE = { aboutus: 'studio', careers: 'carrers', activities: 'news', blog: 'news', explore: 'news' }
 
 export async function legacyTarget(root, urlPath) {
   const parts = segments(urlPath)
@@ -25,13 +26,14 @@ export async function legacyTarget(root, urlPath) {
     if (!tab && Object.hasOwn(SAME_PAGE, name ?? '') && (await resolveFile(root, address([...lang, SAME_PAGE[name]]))))
       return { to: address([...lang, SAME_PAGE[name]]), status: 301 }
   }
+  if (name === 'explore' && rest.length && (await resolveFile(root, address([...lang, 'news'])))) return { to: address([...lang, 'news']), status: 301 }
   // "k+" became "k-plus" in the new names.
   const spellings = [parts, parts.map((p) => tidy(p, 'and')), parts.map((p) => tidy(p, '')), parts.map((p) => tidy(p.replace(/\+/g, '-plus'), 'and'))]
   for (const list of spellings.slice(1)) {
     if (address(list) !== address(parts) && (await resolveFile(root, address(list)))) return { to: address(list), status: 301 }
   }
-  // Some projects exist in English only. Temporary: a Vietnamese page may still be written.
-  if (parts[0] !== 'en' && parts[0] === 'all-project') {
+  // Some projects and posts exist in English only. Temporary: a Vietnamese page may still be written.
+  if (parts[0] === 'all-project' || parts[0] === 'post') {
     for (const list of spellings) {
       const english = address(['en', ...list])
       if (await resolveFile(root, english)) return { to: english, status: 302 }

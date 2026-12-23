@@ -36,7 +36,7 @@ export CMS_URL=http://localhost:8082 SITE_URL=http://localhost:8081 DD_VAR=$PWD/
 | `node bench/studio-pages.mjs` | Mọi trang mở được trong trình kéo thả và lưu không mất gì |
 | `node bench/studio-ui.mjs /tmp/dd-ui` | Thao tác kéo thả thật, phân quyền, đăng bài |
 | `node bench/effects.mjs` | 17 hiệu ứng và thao tác trên web |
-| `node bench/staging-check.mjs` | Toàn hệ thống: quyền, form, đăng, quay lại |
+| `TEST_VIDEO=<tệp mp4 nhỏ> node bench/staging-check.mjs` | Toàn hệ thống: quyền, form, đăng, quay lại |
 | `node bench/security-m12.mjs /tmp/dd-sec` | Mã độc gửi thẳng vào API |
 | `node bench/parity.mjs /tmp/dd-parity` | So với deedeestudio.net: chiều cao, tràn ngang, ảnh vỡ |
 

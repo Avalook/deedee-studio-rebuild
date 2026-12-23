@@ -11,7 +11,7 @@ Trạng thái: bản mới chạy đủ trên máy Mac. **Chưa thay web thật.
 | Dữ liệu | Nằm trong HTML | Postgres |
 | Nơi chạy | GitHub Pages | Cần máy chủ có Docker (chưa chọn) |
 | Form | Supabase | Dịch vụ form riêng, lưu Postgres, xem ở "Khách liên hệ" |
-| Địa chỉ trang | 544 địa chỉ cũ | Giữ được 543: còn nguyên hoặc tự chuyển hướng. Thiếu `/en/explore/categories/12-rules` |
+| Địa chỉ trang | 555 địa chỉ cũ | Giữ được cả: 502 còn nguyên, 52 tự chuyển hướng. Địa chỉ còn lại là chính trang báo lỗi `/404.html` |
 
 Sơ đồ kỹ thuật: [ARCHITECTURE.md](ARCHITECTURE.md). Cách sửa web: [HUONG-DAN-SU-DUNG.md](HUONG-DAN-SU-DUNG.md).
 
@@ -66,7 +66,7 @@ Sao lưu đang phải chạy tay và nằm cùng máy. Khi có máy chủ thật
 3. Hạ TTL của bản ghi web trước một ngày. Chép lại toàn bộ DNS hiện tại.
 4. Trên máy chủ, trong `deploy/.env`: đặt `SITE_HOST=deedeestudio.net`, bật `COMPOSE_FILE=compose.yml:compose.live.yml`, điền `GA_ID` của web cũ. Chạy `deploy/deploy.sh`, rồi bấm "Đăng website" để mọi địa chỉ trong trang đúng tên miền.
 5. Đổi bản ghi A của tên miền gốc và `www` sang máy chủ mới. **Giữ nguyên MX, SPF và các TXT**: đổi nhầm là mất email công ty.
-6. Kiểm: HTTPS, 544 địa chỉ cũ (`bench/url-live.mjs`), gửi thử form, `robots.txt`, `sitemap.xml`, Google Analytics có lượt xem.
+6. Kiểm: HTTPS, 555 địa chỉ cũ (`bench/url-live.mjs`), gửi thử form, `robots.txt`, `sitemap.xml`, Google Analytics có lượt xem.
 7. Theo dõi Search Console và lỗi 404 ít nhất hai tuần. Chưa xoá repo cũ, chưa huỷ Wix hay Supabase.
 
 **Đường lùi:** trỏ lại các bản ghi A cũ của GitHub Pages. Repo cũ còn nguyên nên web cũ hiện lại ngay khi DNS cập nhật.
