@@ -125,6 +125,14 @@ await Promise.all([
     await page.keyboard.press('Escape')
     need((await page.locator('[data-menu-button]').getAttribute('aria-expanded')) === 'false', 'không đóng')
   }, { width: 390, height: 844 }),
+  on('/our-work', 'Đổi ngôn ngữ: mở danh sách, sang đúng trang tiếng Anh', async (page) => {
+    await page.locator('[data-lang-button]').click()
+    const names = (await page.locator('[data-lang-menu] li').allInnerTexts()).join(' / ')
+    need(names === 'Tiếng Việt / English', names)
+    await page.locator('[data-lang-menu] a').click()
+    await page.waitForURL(/\/en\/our-work/)
+    return names
+  }),
   on('/en/carrers', 'Trang tiếng Anh không lẫn tiêu đề tiếng Việt', async (page) => {
     const title = (await page.locator('h1').innerText()).replace(/\s+/g, ' ').trim()
     need(title === 'READY TO BE A PART OF DEEDEE TEAM?', title)

@@ -1,0 +1,616 @@
+{
+ "startedAt": "2026-12-23T11:25:42.743Z",
+ "at": "2026-12-23T11:36:01.770Z",
+ "browser": "159.0.8154.113",
+ "rounds": 3,
+ "settleMs": 5000,
+ "protocol": "http/1.1",
+ "network": {
+  "offline": false,
+  "latency": 562.5,
+  "downloadThroughput": 180000,
+  "uploadThroughput": 84375
+ },
+ "cpu": 4,
+ "results": [
+  {
+   "page": "home",
+   "case": "old-orig",
+   "lcpEl": "video http://127.0.0.1:4801/assets/87183e0ecfb2a5b1be0c9966.mp4",
+   "metrics": {
+    "fcp": {
+     "median": 1768,
+     "min": 1764,
+     "max": 1772,
+     "n": 3
+    },
+    "lcp": {
+     "median": 4572,
+     "min": 4572,
+     "max": 4576,
+     "n": 3
+    },
+    "lcpEl": null,
+    "cls": {
+     "median": 0.016,
+     "min": 0.016,
+     "max": 0.016,
+     "n": 3
+    },
+    "tbt": {
+     "median": 95,
+     "min": 95,
+     "max": 115,
+     "n": 3
+    },
+    "load": null,
+    "videoFrame": {
+     "median": 4561.6,
+     "min": 4557,
+     "max": 4567.6,
+     "n": 3
+    },
+    "hasVideo": null,
+    "requests": {
+     "median": 135,
+     "min": 135,
+     "max": 135,
+     "n": 3
+    },
+    "blocked": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "htmlKB": {
+     "median": 151.2,
+     "min": 151.2,
+     "max": 151.2,
+     "n": 3
+    },
+    "cssKB": {
+     "median": 4.8,
+     "min": 4.8,
+     "max": 4.8,
+     "n": 3
+    },
+    "jsKB": {
+     "median": 57.5,
+     "min": 57.5,
+     "max": 57.5,
+     "n": 3
+    },
+    "imageKB": {
+     "median": 10847.2,
+     "min": 10847.2,
+     "max": 10848.6,
+     "n": 3
+    },
+    "videoKB": {
+     "median": 5054,
+     "min": 5054,
+     "max": 5054,
+     "n": 3
+    },
+    "fontKB": {
+     "median": 461.9,
+     "min": 461.9,
+     "max": 461.9,
+     "n": 3
+    },
+    "totalKB": {
+     "median": 16580.6,
+     "min": 16580.6,
+     "max": 16582.1,
+     "n": 3
+    }
+   },
+   "videoFrames": [
+    4568,
+    4557,
+    4562
+   ]
+  },
+  {
+   "page": "home",
+   "case": "new-opt",
+   "lcpEl": "span Production. ",
+   "metrics": {
+    "fcp": {
+     "median": 744,
+     "min": 744,
+     "max": 756,
+     "n": 3
+    },
+    "lcp": {
+     "median": 780,
+     "min": 780,
+     "max": 784,
+     "n": 3
+    },
+    "lcpEl": null,
+    "cls": {
+     "median": 0.0003,
+     "min": 0.0003,
+     "max": 0.0003,
+     "n": 3
+    },
+    "tbt": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "load": {
+     "median": 13332.5,
+     "min": 13325.2,
+     "max": 13449.9,
+     "n": 3
+    },
+    "videoFrame": {
+     "median": 7691.4,
+     "min": 7686.6,
+     "max": 7693.1,
+     "n": 3
+    },
+    "hasVideo": null,
+    "requests": {
+     "median": 84,
+     "min": 84,
+     "max": 84,
+     "n": 3
+    },
+    "blocked": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "htmlKB": {
+     "median": 27.9,
+     "min": 27.9,
+     "max": 27.9,
+     "n": 3
+    },
+    "cssKB": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "jsKB": {
+     "median": 4.1,
+     "min": 4.1,
+     "max": 4.1,
+     "n": 3
+    },
+    "imageKB": {
+     "median": 957.9,
+     "min": 957.9,
+     "max": 957.9,
+     "n": 3
+    },
+    "videoKB": {
+     "median": 1462.6,
+     "min": 1459.6,
+     "max": 1480.1,
+     "n": 3
+    },
+    "fontKB": {
+     "median": 199.7,
+     "min": 199.7,
+     "max": 199.7,
+     "n": 3
+    },
+    "totalKB": {
+     "median": 2652.1,
+     "min": 2649.2,
+     "max": 2669.7,
+     "n": 3
+    }
+   },
+   "videoFrames": [
+    7687,
+    7693,
+    7691
+   ]
+  },
+  {
+   "page": "our-work",
+   "case": "old-orig",
+   "lcpEl": "img http://127.0.0.1:4801/assets/shape-5590503414d80540961d.png",
+   "metrics": {
+    "fcp": {
+     "median": 972,
+     "min": 956,
+     "max": 980,
+     "n": 3
+    },
+    "lcp": {
+     "median": 10880,
+     "min": 10688,
+     "max": 20424,
+     "n": 3
+    },
+    "lcpEl": null,
+    "cls": {
+     "median": 0.0805,
+     "min": 0.0805,
+     "max": 0.0805,
+     "n": 3
+    },
+    "tbt": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "load": {
+     "median": 46941.3,
+     "min": 46807.3,
+     "max": 47164.1,
+     "n": 3
+    },
+    "videoFrame": null,
+    "hasVideo": null,
+    "requests": {
+     "median": 113,
+     "min": 113,
+     "max": 113,
+     "n": 3
+    },
+    "blocked": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "htmlKB": {
+     "median": 85,
+     "min": 85,
+     "max": 85,
+     "n": 3
+    },
+    "cssKB": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "jsKB": {
+     "median": 53.6,
+     "min": 53.6,
+     "max": 53.6,
+     "n": 3
+    },
+    "imageKB": {
+     "median": 7504,
+     "min": 7504,
+     "max": 7504,
+     "n": 3
+    },
+    "videoKB": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "fontKB": {
+     "median": 272,
+     "min": 272,
+     "max": 272,
+     "n": 3
+    },
+    "totalKB": {
+     "median": 7921.3,
+     "min": 7921.3,
+     "max": 7921.3,
+     "n": 3
+    }
+   },
+   "videoFrames": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "page": "our-work",
+   "case": "new-opt",
+   "lcpEl": "img http://127.0.0.1:4804/media/our-work-backdrop-phone.webp",
+   "metrics": {
+    "fcp": {
+     "median": 740,
+     "min": 736,
+     "max": 748,
+     "n": 3
+    },
+    "lcp": {
+     "median": 3820,
+     "min": 3820,
+     "max": 3832,
+     "n": 3
+    },
+    "lcpEl": null,
+    "cls": {
+     "median": 0.0018,
+     "min": 0.0018,
+     "max": 0.0018,
+     "n": 3
+    },
+    "tbt": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "load": {
+     "median": 4316.7,
+     "min": 4307.3,
+     "max": 4341.1,
+     "n": 3
+    },
+    "videoFrame": null,
+    "hasVideo": null,
+    "requests": {
+     "median": 34,
+     "min": 34,
+     "max": 34,
+     "n": 3
+    },
+    "blocked": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "htmlKB": {
+     "median": 29,
+     "min": 29,
+     "max": 29,
+     "n": 3
+    },
+    "cssKB": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "jsKB": {
+     "median": 4.1,
+     "min": 4.1,
+     "max": 4.1,
+     "n": 3
+    },
+    "imageKB": {
+     "median": 271.7,
+     "min": 271.7,
+     "max": 271.7,
+     "n": 3
+    },
+    "videoKB": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "fontKB": {
+     "median": 149.4,
+     "min": 149.4,
+     "max": 149.4,
+     "n": 3
+    },
+    "totalKB": {
+     "median": 454.2,
+     "min": 454.2,
+     "max": 454.2,
+     "n": 3
+    }
+   },
+   "videoFrames": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "page": "post",
+   "case": "old-orig",
+   "lcpEl": "span nhất khi đội ngũ, múi giờ và quy trình sản xuất cách xa nhau hàng nghìn kilomet?",
+   "metrics": {
+    "fcp": {
+     "median": 4404,
+     "min": 4396,
+     "max": 4440,
+     "n": 3
+    },
+    "lcp": {
+     "median": 4404,
+     "min": 4396,
+     "max": 4440,
+     "n": 3
+    },
+    "lcpEl": null,
+    "cls": {
+     "median": 0.0607,
+     "min": 0.0607,
+     "max": 0.0607,
+     "n": 3
+    },
+    "tbt": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "load": {
+     "median": 17333.9,
+     "min": 17305,
+     "max": 17342,
+     "n": 3
+    },
+    "videoFrame": null,
+    "hasVideo": null,
+    "requests": {
+     "median": 84,
+     "min": 84,
+     "max": 84,
+     "n": 3
+    },
+    "blocked": {
+     "median": 2,
+     "min": 2,
+     "max": 2,
+     "n": 3
+    },
+    "htmlKB": {
+     "median": 31.3,
+     "min": 31.3,
+     "max": 31.3,
+     "n": 3
+    },
+    "cssKB": {
+     "median": 118.9,
+     "min": 118.9,
+     "max": 118.9,
+     "n": 3
+    },
+    "jsKB": {
+     "median": 60.3,
+     "min": 60.3,
+     "max": 60.3,
+     "n": 3
+    },
+    "imageKB": {
+     "median": 1940.7,
+     "min": 1940.7,
+     "max": 1940.7,
+     "n": 3
+    },
+    "videoKB": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "fontKB": {
+     "median": 247.3,
+     "min": 247.3,
+     "max": 247.3,
+     "n": 3
+    },
+    "totalKB": {
+     "median": 2419.1,
+     "min": 2419.1,
+     "max": 2419.1,
+     "n": 3
+    }
+   },
+   "videoFrames": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "page": "post",
+   "case": "new-opt",
+   "lcpEl": "p nhất khi đội ngũ, múi giờ và quy trình sản xuất cách xa nhau hàng nghìn kilomet?",
+   "metrics": {
+    "fcp": {
+     "median": 744,
+     "min": 744,
+     "max": 748,
+     "n": 3
+    },
+    "lcp": {
+     "median": 744,
+     "min": 744,
+     "max": 748,
+     "n": 3
+    },
+    "lcpEl": null,
+    "cls": {
+     "median": 0.0623,
+     "min": 0.0623,
+     "max": 0.0623,
+     "n": 3
+    },
+    "tbt": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "load": {
+     "median": 3042.9,
+     "min": 3038.8,
+     "max": 3049.5,
+     "n": 3
+    },
+    "videoFrame": null,
+    "hasVideo": null,
+    "requests": {
+     "median": 12,
+     "min": 12,
+     "max": 12,
+     "n": 3
+    },
+    "blocked": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "htmlKB": {
+     "median": 27.2,
+     "min": 27.2,
+     "max": 27.2,
+     "n": 3
+    },
+    "cssKB": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "jsKB": {
+     "median": 4.1,
+     "min": 4.1,
+     "max": 4.1,
+     "n": 3
+    },
+    "imageKB": {
+     "median": 175.3,
+     "min": 175.3,
+     "max": 175.3,
+     "n": 3
+    },
+    "videoKB": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "fontKB": {
+     "median": 124.7,
+     "min": 124.7,
+     "max": 124.7,
+     "n": 3
+    },
+    "totalKB": {
+     "median": 331.2,
+     "min": 331.2,
+     "max": 331.2,
+     "n": 3
+    }
+   },
+   "videoFrames": [
+    null,
+    null,
+    null
+   ]
+  }
+ ]
+}

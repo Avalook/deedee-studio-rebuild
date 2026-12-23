@@ -54,11 +54,17 @@ function Header({ ctx, mode, darkPhone }: { ctx: Ctx; mode: string; darkPhone?: 
         </nav>
         <div className="hdr__langwrap">
           <button className="hdr__lang" type="button" aria-expanded="false" aria-controls="site-lang" aria-label={`${ctx.locale.toUpperCase()}, ${words.language}: ${words.name}`} data-lang-button>
-            <svg className="hdr__chev" viewBox="0 0 9.283 4.898" aria-hidden="true"><path d="M4.641 4.898a.5.5 0 0 1-.343-.136L.158.864A.5.5 0 0 1 .842.136L4.64 3.712 8.44.136a.5.5 0 0 1 .686.729L4.984 4.762a.5.5 0 0 1-.343.136z" /></svg>
             <span>{ctx.locale.toUpperCase()}</span>
+            <svg className="hdr__chev" viewBox="0 0 9.283 4.898" aria-hidden="true"><path d="M4.641 4.898a.5.5 0 0 1-.343-.136L.158.864A.5.5 0 0 1 .842.136L4.64 3.712 8.44.136a.5.5 0 0 1 .686.729L4.984 4.762a.5.5 0 0 1-.343.136z" /></svg>
           </button>
           <ul className="hdr__langmenu" id="site-lang" hidden data-lang-menu>
-            <li><a className="hdr__langlink" href={safeUrl(switchHref)} lang={other} hrefLang={other}>{other.toUpperCase()}</a></li>
+            {(['vi', 'en'] as const).map((lang) => (
+              <li key={lang}>
+                {lang === ctx.locale
+                  ? <span className="hdr__langlink hdr__langlink--current" aria-current="true">{UI[lang].name}</span>
+                  : <a className="hdr__langlink" href={safeUrl(switchHref)} lang={lang} hrefLang={lang}>{UI[lang].name}</a>}
+              </li>
+            ))}
           </ul>
         </div>
       </div>

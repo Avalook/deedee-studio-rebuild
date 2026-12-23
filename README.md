@@ -67,7 +67,7 @@ Môi trường đã chạy: macOS (Darwin 27.2), Node 24.22.3, pnpm 10.33.0, Doc
 | `node bench/shots.mjs <config.json> <thư-mục>` | Ảnh đối chiếu nhiều khổ màn hình |
 | `node bench/parity.mjs <thư-mục> [trang,…] [bề-ngang,…]` | Ảnh web cũ và web mới cạnh nhau, tràn ngang, ảnh vỡ, lỗi JavaScript |
 | `node bench/parity-text.mjs <đường-dẫn> [bề-ngang]` | Vị trí và kiểu của từng dòng chữ so với web cũ |
-| `node bench/effects.mjs` | 15 hiệu ứng và thao tác: dải chạy, rê chuột, tab, số trang, phóng ảnh, menu… |
+| `node bench/effects.mjs` | 16 hiệu ứng và thao tác: dải chạy, rê chuột, tab, số trang, phóng ảnh, menu… |
 | `scripts/backup.sh`, `scripts/restore.sh`, `node scripts/export.mjs` | Sao lưu, khôi phục, xuất dữ liệu |
 
 ## Tài liệu
