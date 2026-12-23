@@ -6,7 +6,7 @@ const tidy = (part, and) =>
   part
     .normalize('NFC')
     .replace(/&/g, and)
-    .replace(/['’"“”:;,.!?()[\]]/g, '')
+    .replace(/['’"“”:;,.!?()[\]+]/g, '')
     .replace(/-{2,}/g, '-')
     .replace(/^-|-$/g, '')
 
