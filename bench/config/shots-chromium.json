@@ -1,0 +1,12 @@
+{
+  "targets": { "prod": "https://deedeestudio.net", "poc": "http://127.0.0.1:4400" },
+  "pages": {
+    "home": "/",
+    "our-work": "/our-work",
+    "chivalware": "/all-project/chivalware",
+    "post": "/post/chia-khoa-cho-mot-quy-trinh-hop-tac-quoc-te",
+    "contact": "/contact-short-form"
+  },
+  "widths": [320, 390, 768, 1440, 1920],
+  "engines": ["chromium"]
+}

@@ -1,0 +1,15 @@
+{
+  "runs": 5,
+  "settleMs": 10000,
+  "targets": {
+    "prod-live": "https://deedeestudio.net",
+    "prod-copy-local": "http://127.0.0.1:4402",
+    "poc-local": "http://127.0.0.1:4400"
+  },
+  "pages": {
+    "home": "/",
+    "our-work": "/our-work",
+    "chivalware": "/all-project/chivalware",
+    "post": "/post/chia-khoa-cho-mot-quy-trinh-hop-tac-quoc-te"
+  }
+}

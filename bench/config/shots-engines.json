@@ -1,0 +1,6 @@
+{
+  "targets": { "prod": "https://deedeestudio.net", "poc": "http://127.0.0.1:4400" },
+  "pages": { "home": "/", "our-work": "/our-work", "chivalware": "/all-project/chivalware" },
+  "widths": [390, 1440],
+  "engines": ["firefox", "webkit"]
+}

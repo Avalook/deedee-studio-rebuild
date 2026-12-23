@@ -1,0 +1,67 @@
+import { APIError, type Access, type CollectionConfig, type FieldAccess } from 'payload'
+
+import { isAdmin, loggedIn } from '../access'
+
+const selfOrAdmin: Access = ({ req }) => {
+  if (!req.user) return false
+  if ((req.user as { role?: string }).role === 'admin') return true
+  return { id: { equals: req.user.id } }
+}
+const adminField: FieldAccess = ({ req }) => (req.user as { role?: string })?.role === 'admin'
+
+export const Users: CollectionConfig = {
+  slug: 'users',
+  labels: { singular: 'Người dùng', plural: 'Người dùng' },
+  admin: { useAsTitle: 'email' },
+  auth: { maxLoginAttempts: 10, lockTime: 10 * 60 * 1000 },
+  access: {
+    admin: ({ req }) => Boolean(req.user),
+    create: isAdmin,
+    read: selfOrAdmin,
+    update: selfOrAdmin,
+    delete: isAdmin,
+    unlock: isAdmin,
+    readVersions: loggedIn,
+  },
+  hooks: {
+    beforeChange: [
+      async ({ data, operation, req }) => {
+        // The very first account must be an admin, otherwise nobody can manage roles.
+        if (operation === 'create') {
+          const { totalDocs } = await req.payload.count({ collection: 'users', req })
+          if (totalDocs === 0) data.role = 'admin'
+        }
+        return data
+      },
+    ],
+    beforeDelete: [
+      ({ id, req }) => {
+        if (req.user?.id === id) throw new APIError('Không thể tự xoá tài khoản của mình.', 400, null, true)
+      },
+    ],
+  },
+  fields: [
+    {
+      name: 'role',
+      type: 'select',
+      label: 'Vai trò',
+      required: true,
+      defaultValue: 'editor',
+      saveToJWT: true,
+      options: [
+        { value: 'admin', label: 'Quản trị' },
+        { value: 'editor', label: 'Biên tập' },
+        { value: 'designer', label: 'Thiết kế' },
+      ],
+      access: { create: adminField, update: adminField },
+    },
+    {
+      name: 'canPublish',
+      type: 'checkbox',
+      label: 'Biên tập viên được phép đăng',
+      defaultValue: false,
+      saveToJWT: true,
+      access: { create: adminField, update: adminField },
+    },
+  ],
+}

@@ -1,0 +1,96 @@
+body:has(.dd-page) { margin: 0; overflow-x: hidden; }
+.dd-page { font: 400 var(--fs-body)/1.5 var(--f-body); color: var(--c-text); background: var(--c-cream); position: relative; }
+.dd-page *, .dd-page *::before, .dd-page *::after { box-sizing: border-box; }
+:where(.dd-page) :where(img, video, iframe) { display: block; max-width: 100%; }
+:where(.dd-page) :where(img) { height: auto; }
+:where(.dd-page) :where(a) { color: inherit; }
+:where(.dd-page) :where(h1, h2, h3, h4) { font-weight: 900; line-height: 1.12; margin: 0 0 .5em; overflow-wrap: break-word; }
+:where(.dd-page) :where(p) { margin: 0 0 1em; overflow-wrap: break-word; }
+:where(.dd-page) :where(ul) { margin: 0; padding: 0; }
+.dd-page :focus-visible { outline: 3px solid var(--c-purple); outline-offset: 3px; }
+.dd-page [hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: 8px; top: -60px; z-index: 100; background: #fff; padding: 8px 14px; border-radius: 8px; }
+.skip:focus { top: 8px; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* every block wrapper */
+.dd-b { min-width: 0; position: relative; }
+.dd-gap { display: flex; flex-direction: column; }
+.dd-empty { display: block; padding: 16px; border: 1px dashed var(--c-line); color: var(--c-purple-deep); font-size: 14px; }
+
+/* backgrounds (section, hero, video) */
+.dd-bg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none !important; object-fit: cover; z-index: -2; }
+img.dd-bg { z-index: -3; }
+.dd-video-toggle { position: absolute; right: 16px; bottom: 24px; z-index: 3; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: rgb(0 0 0 / .25); color: #fff; cursor: pointer; }
+.dd-video-toggle[data-state='playing'] .dd-icon-play, .dd-video-toggle:not([data-state='playing']) .dd-icon-pause { display: none; }
+
+/* curved section edges */
+.dd-edge { position: absolute; inset: 0 0 auto; width: 100%; height: auto; pointer-events: none; z-index: -1; }
+.dd-edge--narrow { display: none; }
+@media (max-width: 759.98px) { .dd-edge--wide:has(+ .dd-edge--narrow) { display: none; } .dd-edge--narrow { display: block; } .dd-sec > .dd-edge--wide { display: none; } .dd-sec > .dd-edge--narrow { display: block; } }
+.dd-sec { position: relative; isolation: isolate; }
+.dd-sec--cream { background: var(--c-cream); }
+.dd-sec--lilac { background: var(--c-lilac); }
+.dd-sec--white { background: #fff; }
+
+/* primitives */
+.dd-section { isolation: isolate; }
+/* GrapesJS designs: a box with a picture or video behind its content, and the free-position area. */
+.dd-has-bg { position: relative; isolation: isolate; overflow: hidden; }
+.dd-has-bg > .dd-bg { z-index: -2; }
+.dd-free { position: relative; min-height: 520px; overflow: hidden; }
+.dd-cols { display: grid; gap: 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 24px; }
+.dd-cols--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Words dropped straight onto a studio page, outside any section, keep clear of the screen edge. */
+.dd-design > :is(h1, h2, h3, h4, p, ul, ol) { padding-inline: 24px; }
+.dd-design > a { margin-inline: 24px; }
+.dd-design > img { max-width: calc(100% - 48px); margin-inline: 24px; }
+@media (max-width: 767.98px) { .dd-cols { grid-template-columns: minmax(0, 1fr); } }
+.dd-section > .dd-bg { z-index: -3; }
+.dd-section > video.dd-bg { z-index: -2; }
+.dd-overlay { position: absolute; inset: 0; z-index: -1; }
+.dd-section__content { width: 100%; margin-inline: auto; }
+.dd-grid__content { display: grid !important; }
+.dd-stack__content { flex-wrap: wrap; }
+.dd-canvasbox { display: flex; flex-direction: column; overflow: hidden; }
+.dd-canvas { flex: 1; position: relative; width: 100%; }
+.dd-canvas > .dd-b > .dd-title, .dd-canvas > .dd-b .dd-prose > p:last-child { margin: 0; }
+/* Only the picture fills its layer. The layer itself keeps its natural height until a height is set;
+   forcing 100% here pushed the resize handle outside the clipped canvas. */
+.dd-canvas > .dd-image .dd-image__link, .dd-canvas > .dd-image img { height: 100%; }
+.dd-canvas > .dd-image img { width: 100%; }
+.dd-title { margin: 0; font-family: var(--f-head); font-weight: 700; line-height: 1.15; white-space: pre-line; }
+h1.dd-title { font-size: var(--fs-display); }
+h2.dd-title { font-size: var(--fs-display); }
+h3.dd-title { font-size: var(--fs-subtitle); }
+h4.dd-title { font-size: var(--fs-section-title); }
+.dd-title--pink { color: var(--c-pink); }
+.dd-title--purple { color: var(--c-purple); }
+.dd-title--upper { text-transform: uppercase; }
+.dd-prose { white-space: pre-line; }
+.dd-prose p:last-child { margin-bottom: 0; }
+.dd-image img { width: 100%; }
+.dd-btn { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; min-height: 44px; padding: 8px 28px; border-radius: var(--r-button); font-family: var(--f-head); font-weight: 600; font-size: var(--fs-button); text-decoration: none; transition: background var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast); }
+.dd-page a.dd-btn--white { background: #fff; color: var(--c-purple); box-shadow: var(--shadow-button); }
+.dd-btn--white:hover { background: var(--c-lilac); box-shadow: var(--shadow-button-hover); transform: translate(-3px, 3px); }
+.dd-page a.dd-btn--solid { background: var(--c-purple); color: #fff; }
+.dd-btn--solid:hover { background: var(--c-purple-deep); }
+.dd-btn--ghost { border: 2px solid currentColor; }
+.dd-video__ambient { position: relative; isolation: isolate; aspect-ratio: 16 / 9; overflow: hidden; height: 100%; }
+.dd-video__player { width: 100%; }
+
+/* click-to-load third-party player */
+.dd-embed { position: relative; aspect-ratio: 16 / 9; width: 100%; overflow: hidden; background: var(--c-ink); }
+.dd-embed img, .dd-embed iframe { width: 100%; height: 100%; object-fit: cover; border: 0; }
+.dd-embed__play { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--c-pink); color: #fff; transition: background var(--t-fast); }
+.dd-embed__play:hover { background: var(--c-purple); }
+.dd-embed__play svg { width: 30px; height: 30px; fill: currentColor; transform: translateX(2px); }
+
+/* editor-only canvas handles. They are popovers, i.e. in the browser's top layer: no upper layer, clipped canvas
+   or Puck action bar can cover them. left/top are set from script (viewport coordinates). The .dd-handle[popover]
+   selector undoes the browser's default popover box. */
+.dd-handle[popover] { position: fixed; inset: auto; margin: 0; border: 0; padding: 0; overflow: visible; width: 24px; height: 24px; place-items: center; background: #2563eb; color: #fff; font: 700 14px/1 sans-serif; border-radius: 4px; cursor: move; touch-action: none; user-select: none; }
+.dd-handle[popover]:popover-open { display: grid; }
+.dd-handle--size[popover] { cursor: nwse-resize; }

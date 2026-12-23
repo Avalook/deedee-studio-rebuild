@@ -1,0 +1,14 @@
+{
+  "name": "@dd/web",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "astro build", "dev": "astro dev --port 4420" },
+  "dependencies": {
+    "@astrojs/react": "7.1.11",
+    "@dd/ui": "workspace:*",
+    "@puckeditor/core": "0.24.3",
+    "astro": "7.5.3",
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
+  }
+}

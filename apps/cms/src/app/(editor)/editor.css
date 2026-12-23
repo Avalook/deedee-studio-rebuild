@@ -1,0 +1,89 @@
+body.dd-editor {
+  margin: 0;
+}
+.dd-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+  font: 13px/1.3 system-ui, sans-serif;
+  color: #111;
+}
+.dd-bar button,
+.dd-bar select,
+.dd-panel button {
+  font: 13px system-ui, sans-serif;
+  padding: 6px 10px;
+  border: 1px solid #c9c9c9;
+  border-radius: 4px;
+  background: #fff;
+  color: #111;
+  cursor: pointer;
+  text-decoration: none;
+  text-transform: none;
+  letter-spacing: 0;
+}.dd-bar button.dd-primary {
+  background: #0b5cd5;
+  border-color: #0b5cd5;
+  color: #fff;
+}
+.dd-bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.dd-state {
+  font-weight: 600;
+}
+.dd-state.bad {
+  color: #b00020;
+}
+.dd-panel {
+  position: fixed;
+  top: 60px;
+  right: 12px;
+  z-index: 1000;
+  width: 360px;
+  max-height: 70vh;
+  overflow: auto;
+  padding: 12px;
+  background: #fff;
+  color: #111;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+.dd-panel h3 {
+  margin: 0 0 8px;
+  font: 600 14px system-ui, sans-serif;
+}
+.dd-panel li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid #eee;
+  list-style: none;
+}
+.dd-panel ul {
+  margin: 0;
+  padding: 0;
+}
+.dd-alert {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 1100;
+  max-width: 640px;
+  padding: 10px 14px;
+  background: #fff4f4;
+  color: #7a0016;
+  border: 1px solid #b00020;
+  border-radius: 6px;
+  font: 13px/1.4 system-ui, sans-serif;
+}
+.dd-alert button {
+  margin-left: 8px;
+}

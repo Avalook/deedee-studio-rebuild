@@ -1,0 +1,5 @@
+packages:
+  - apps/*
+  - packages/*
+  - services/*
+# spikes/ keep their own npm installs so experiments never change the product lockfile.

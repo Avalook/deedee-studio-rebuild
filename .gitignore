@@ -1,0 +1,11 @@
+node_modules
+.next
+.next-trial
+dist
+.astro
+.env
+.env.local
+/var
+/var-*
+*.log
+next-env.d.ts

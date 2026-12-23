@@ -1,0 +1,46 @@
+---
+import '@dd/ui/styles.css';
+import { loadSnapshot, renderBody, routes } from '../lib/site';
+
+export function getStaticPaths() {
+  const snapshot = loadSnapshot();
+  return routes(snapshot).map((route) => ({
+    // Astro wants the path without slashes at either end; '' is the home page.
+    params: { path: route.path.replace(/^\/|\/$/g, '') || undefined },
+    props: { route, snapshot },
+  }));
+}
+
+const { route, snapshot } = Astro.props;
+const image = route.imageId ? snapshot.media[route.imageId]?.url : undefined;
+const body = renderBody(snapshot, route);
+const icon = snapshot.media[snapshot.settings.logoId ?? '']?.url;
+const vi = route.locale === 'vi' ? route.path : route.alternate;
+const en = route.locale === 'en' ? route.path : route.alternate;
+---
+<!doctype html>
+<html lang={route.locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{route.title}</title>
+    {icon && <link rel="icon" href={icon} />}
+    {route.description && <meta name="description" content={route.description} />}
+    {snapshot.release.preview && <meta name="robots" content="noindex" />}
+    {!route.alternate.match(/^\/(en\/)?$/) || route.page.kind === 'home' ? (
+      <Fragment>
+        <link rel="alternate" hreflang="vi" href={encodeURI(vi)} />
+        <link rel="alternate" hreflang="en" href={encodeURI(en)} />
+      </Fragment>
+    ) : null}
+    <meta property="og:title" content={route.title} />
+    {image && <meta property="og:image" content={encodeURI(image)} />}
+  </head>
+  <body>
+    <Fragment set:html={body} />
+    <script>
+      import { initSite } from '@dd/ui/client';
+      initSite();
+    </script>
+  </body>
+</html>

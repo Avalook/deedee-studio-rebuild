@@ -1,0 +1,57 @@
+/* Values measured on deedeestudio.net. Fluid sizes interpolate between 375px (phone) and 1440px (desktop). */
+@font-face { font-family: Graphit; font-weight: 400; font-display: swap; src: url('../assets/fonts/graphit-regular.woff2') format('woff2'); }
+@font-face { font-family: Graphit; font-weight: 500; font-display: swap; src: url('../assets/fonts/graphit-medium.woff2') format('woff2'); }
+@font-face { font-family: Graphit; font-weight: 700; font-display: swap; src: url('../assets/fonts/graphit-bold.woff2') format('woff2'); }
+@font-face { font-family: Graphit; font-weight: 900; font-display: swap; src: url('../assets/fonts/graphit-black.woff2') format('woff2'); }
+@font-face { font-family: Neulis; font-weight: 600; font-display: swap; src: url('../assets/fonts/neulis-semibold.woff2') format('woff2'); }
+@font-face { font-family: Neulis; font-weight: 700; font-display: swap; src: url('../assets/fonts/neulis-bold.woff2') format('woff2'); }
+@font-face { font-family: 'DeeDee Futura'; font-weight: 400; font-display: swap; src: url('../assets/fonts/futura-regular.woff2') format('woff2'); }
+@font-face { font-family: 'DeeDee Futura'; font-weight: 700; font-display: swap; src: url('../assets/fonts/futura-bold.woff2') format('woff2'); }
+@font-face { font-family: 'DeeDee Brandon Text'; font-weight: 700; font-display: swap; src: url('../assets/fonts/brandon-text-bold.woff2') format('woff2'); }
+
+:root {
+  --c-pink: #de1095;
+  --c-purple: #a139e0;
+  --c-purple-deep: #6b3fa0;
+  --c-ink: #37254f;
+  --c-line: #b98bf5;
+  --c-cream: #f8f9e9;
+  --c-lilac: #daccec;
+  --c-text: #000;
+  --c-white: #fff;
+  --c-error: #b00020;
+  --c-success: #1d6b3f;
+
+  --f-body: Graphit, 'Helvetica Neue', Arial, sans-serif;
+  --f-head: Neulis, Graphit, 'Helvetica Neue', Arial, sans-serif;
+
+  --fs-body: clamp(1rem, calc(0.956rem + 0.188vw), 1.125rem);
+  --fs-body-sm: clamp(0.875rem, calc(0.831rem + 0.188vw), 1rem);
+  --fs-caption: clamp(0.75rem, calc(0.706rem + 0.188vw), 0.875rem);
+  --fs-card-title: clamp(1rem, calc(0.824rem + 0.751vw), 1.5rem);
+  --fs-section-title: clamp(1.5rem, calc(1.324rem + 0.751vw), 2rem);
+  --fs-display: clamp(2rem, calc(1.296rem + 3.005vw), 4rem);
+  --fs-subtitle: clamp(1.5rem, calc(1.148rem + 1.502vw), 2.5rem);
+  --fs-hero: clamp(1.875rem, calc(1.2806rem + 2.535vw), 3.5625rem);
+  --fs-hero-sub: clamp(1.125rem, calc(1.081rem + 0.188vw), 1.25rem);
+  --fs-lead: clamp(1rem, calc(0.868rem + 0.563vw), 1.375rem);
+  --fs-nav: clamp(1rem, calc(0.8789rem + 0.5164vw), 1.34375rem);
+  --fs-cta: clamp(0.9375rem, calc(0.8275rem + 0.4695vw), 1.25rem);
+  --fs-button: clamp(0.875rem, calc(0.743rem + 0.563vw), 1.25rem);
+  --fs-card-meta: clamp(0.875rem, calc(0.787rem + 0.376vw), 1.125rem);
+  --fs-card-text: clamp(1rem, calc(0.912rem + 0.3756vw), 1.25rem);
+
+  --r-card: 25px;
+  --r-card-lg: 32px;
+  --r-button: 6px;
+  --r-field: 18px;
+  --shadow-hard: 0 8px 0 var(--c-purple);
+  --shadow-offset: 3px 3px 0 var(--c-line);
+  --shadow-button: -4px 4px 1px var(--c-purple);
+  --shadow-button-hover: -1px 1px 0 var(--c-purple);
+  --shadow-cta: calc(-1 * clamp(4px, calc(3.648px + 0.0939vw), 5px)) clamp(3px, calc(2.648px + 0.0939vw), 4px) 0 var(--c-purple);
+  --project-pad: clamp(18px, calc(6.573vw - 6.65px), 88px);
+  --t-fast: 0.18s ease;
+  --lift: translateY(-4px);
+}
+@media (prefers-reduced-motion: reduce) { :root { --t-fast: 0s; --lift: none; } }

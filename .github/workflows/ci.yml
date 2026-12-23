@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      ASTRO_TELEMETRY_DISABLED: '1'
+      # Placeholders: the build never opens a database.
+      PAYLOAD_SECRET: ci-only-not-a-secret
+      DATABASE_URL: postgres://ci:ci@127.0.0.1:1/ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Type check
+        run: pnpm --filter @dd/cms exec tsc --noEmit -p tsconfig.json
+      - name: Tests
+        run: pnpm --filter @dd/cms exec tsx --test tests/design.test.ts
+      - name: Build admin app
+        run: pnpm --filter @dd/cms build
+      - name: Build website
+        run: pnpm --filter @dd/web build

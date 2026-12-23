@@ -1,0 +1,25 @@
+{
+  "name": "@dd/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./grapes": "./src/grapes/render.tsx",
+    "./grapes/blocks": "./src/grapes/blocks.ts",
+    "./styles.css": "./src/styles.css",
+    "./client": "./src/client.ts"
+  },
+  "dependencies": {
+    "@puckeditor/core": "0.24.3",
+    "node-html-parser": "9.0.22",
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.7.3"
+  }
+}

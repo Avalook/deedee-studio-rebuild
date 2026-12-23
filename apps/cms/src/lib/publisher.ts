@@ -1,0 +1,120 @@
+import { spawn } from 'child_process'
+import { randomBytes } from 'crypto'
+import { existsSync } from 'fs'
+import { mkdir, readFile, rm, writeFile } from 'fs/promises'
+import path from 'path'
+import type { Payload } from 'payload'
+
+import { REPO_ROOT, VAR_DIR } from '../paths'
+import { buildSnapshot } from './snapshot'
+
+// Survives Next's module reloads in dev; one publish/preview/rollback at a time.
+const state = globalThis as unknown as { ddBusy?: string | null }
+export const busyId = () => state.ddBusy ?? null
+
+export type Action = 'preview' | 'publish' | 'rollback'
+
+const newId = () =>
+  `${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`
+
+export async function previewToken(): Promise<string> {
+  const file = path.join(VAR_DIR, 'preview-token')
+  if (!existsSync(file)) {
+    await mkdir(VAR_DIR, { recursive: true })
+    await writeFile(file, randomBytes(24).toString('hex'), { mode: 0o600, flag: 'wx' }).catch(() => {})
+  }
+  return (await readFile(file, 'utf8')).trim()
+}
+
+function runCli(args: string[]): Promise<{ ok: boolean; error?: string; pages?: number; log: string }> {
+  return new Promise((resolve) => {
+    let log = ''
+    const child = spawn(
+      process.execPath,
+      [path.join(/*turbopackIgnore: true*/ REPO_ROOT, 'services/publisher/cli.mjs'), ...args],
+      { cwd: REPO_ROOT, env: { ...process.env, DD_ROOT: REPO_ROOT, NODE_OPTIONS: '' } },
+    )
+    child.stdout.on('data', (d) => (log += d))
+    child.stderr.on('data', (d) => (log += d))
+    child.on('error', (e) => resolve({ ok: false, error: e.message, log }))
+    child.on('close', (code) => {
+      const last = log.trim().split('\n').pop() ?? ''
+      try {
+        resolve({ ...JSON.parse(last), log: log.slice(-8000) })
+      } catch {
+        resolve({ ok: false, error: `publisher exited with code ${code}`, log: log.slice(-8000) })
+      }
+    })
+  })
+}
+
+/** Starts the job and returns at once; progress is read from the releases collection. */
+export async function startJob(
+  payload: Payload,
+  action: Action,
+  userId: number | string,
+  target?: string,
+): Promise<{ id: string; done: Promise<void> } | null> {
+  if (state.ddBusy) return null
+  const id = newId()
+  state.ddBusy = id
+  const started = Date.now()
+  try {
+    await payload.create({
+      collection: 'releases',
+      data: { id, action, status: 'building', createdBy: userId as number },
+    })
+  } catch (e) {
+    state.ddBusy = null
+    throw e
+  }
+
+  const run = async () => {
+    let result: Awaited<ReturnType<typeof runCli>>
+    try {
+      if (action === 'rollback') {
+        result = await runCli(['rollback', '--id', target!])
+      } else {
+        const snapshot = await buildSnapshot(payload, { draft: action === 'preview', releaseId: id })
+        const dir = path.join(VAR_DIR, action === 'preview' ? 'preview-builds' : 'releases', id)
+        await mkdir(dir, { recursive: true })
+        await writeFile(path.join(dir, 'snapshot.json'), JSON.stringify(snapshot, null, 1))
+        await previewToken()
+        result = await runCli([action, '--id', id])
+      }
+    } catch (e) {
+      result = { ok: false, error: e instanceof Error ? e.message : String(e), log: '' }
+      await rm(path.join(VAR_DIR, 'preview-builds', id), { recursive: true, force: true })
+    }
+
+    if (result.ok && action !== 'preview') {
+      // Exactly one release is marked live.
+      await payload.update({
+        collection: 'releases',
+        where: { status: { equals: 'live' } },
+        data: { status: 'superseded' },
+      })
+      if (action === 'rollback') {
+        await payload.update({ collection: 'releases', id: target!, data: { status: 'live' } })
+      }
+    }
+    await payload.update({
+      collection: 'releases',
+      id,
+      data: {
+        status: !result.ok ? 'failed' : action === 'publish' ? 'live' : 'ready',
+        durationMs: Date.now() - started,
+        pageCount: result.pages,
+        error: result.ok ? null : result.error,
+        log: action === 'rollback' && result.ok ? `Quay lại bản ${target}` : result.log,
+      },
+    })
+  }
+
+  const done = run()
+    .catch((e) => payload.logger.error(e))
+    .finally(() => {
+      state.ddBusy = null
+    }) as Promise<void>
+  return { id, done }
+}

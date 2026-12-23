@@ -1,0 +1,13 @@
+{
+  "_why": "Links that exist on the live site and in the migrated content but whose pages/files are not migrated yet. They are reported on every publish instead of blocking it. Remove an entry once the page exists; any other broken link blocks the release.",
+  "paths": [
+    "/careers",
+    "/careers/",
+    "/en/careers",
+    "/privacy-policy",
+    "/en/privacy-policy",
+    "/en/aboutus/",
+    "/service/",
+    "/media/posts/cfec53de73695decb7848a.mp4"
+  ]
+}

@@ -1,0 +1,505 @@
+'use client'
+
+import { useListDrawer } from '@payloadcms/ui'
+import type { Ctx } from '@dd/ui'
+import { renderChrome, renderDesignPage } from '@dd/ui/grapes'
+import type { Locale, Snapshot } from '@dd/ui/types'
+import type { Component, Editor } from 'grapesjs'
+import 'grapesjs/dist/css/grapes.min.css'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+
+import { siteLinks, unknownLinks } from './links'
+import { DEVICES, SECTORS, setup } from './setup'
+import { bakeEnglish, collectRows, type Row } from './translations'
+import { vi } from './vi'
+import './studio.css'
+
+type Stored = { project?: any; html: string; css: string }
+type Props = {
+  page: { id: string; title: string; updatedAt: string; status: string; design: { vi?: Stored; en?: Stored } }
+  snapshot: Snapshot
+  userCanPublish: boolean
+}
+type Version = { id: string; updatedAt: string; status: string }
+type Preview = { lang: Locale; width: number; designs: Record<Locale, Stored> }
+
+const time = (iso: string) => new Date(iso).toLocaleString('vi-VN')
+const TEMPLATE_CATEGORY = 'Mẫu của DeeDee'
+const WIDTHS: [number, string][] = [[1280, 'Máy tính'], [820, 'Máy tính bảng'], [390, 'Điện thoại']]
+
+/** Media documents -> the shape the renderer reads, for files uploaded after the studio was opened. */
+function asMedia(doc: any) {
+  const variants = Object.values<any>(doc.sizes ?? {})
+    .filter((s) => s?.filename && s.width)
+    .map((s) => ({ url: `/media/${s.filename}`, width: s.width }))
+    .sort((a, b) => a.width - b.width)
+  return {
+    id: doc.id,
+    kind: doc.kind === 'video' ? ('video' as const) : ('image' as const),
+    url: `/media/${doc.filename}`,
+    width: doc.width,
+    height: doc.height,
+    alt: { vi: typeof doc.alt === 'string' ? doc.alt : (doc.alt?.vi ?? '') },
+    ...(variants.length ? { variants: [...variants, { url: `/media/${doc.filename}`, width: doc.width }] } : {}),
+    ...(doc.poster ? { posterId: typeof doc.poster === 'object' ? doc.poster.id : doc.poster } : {}),
+  }
+}
+
+/** Stored designs keep only the id of a picture; its address is looked up again on every load. */
+function refreshImages(editor: Editor, ctx: Ctx) {
+  const walk = (component: Component) => {
+    const id = component.getAttributes()['data-media']
+    if (id && component.is('image')) {
+      const item = ctx.snapshot.media[id]
+      component.set('src', item ? item.url : '')
+    }
+    component.components().forEach(walk)
+  }
+  walk(editor.getWrapper()!)
+}
+
+/** Show the site's header and footer around the page being built. They are pictures: not selectable, not saved. */
+function showChrome(editor: Editor, ctx: Ctx) {
+  const root = editor.getWrapper()?.getEl()
+  const doc = editor.Canvas.getDocument()
+  if (!root || !doc) return
+  doc.querySelectorAll('[data-dd-chrome]').forEach((n) => n.remove())
+  if (!doc.getElementById('dd-canvas-aids')) {
+    const aids = doc.createElement('style')
+    aids.id = 'dd-canvas-aids'
+    // Editor only. An empty column is zero pixels tall, so nothing could be dropped into it.
+    aids.textContent =
+      '.dd-cols>div{min-height:96px;outline:1px dashed #b9b9b9}' +
+      '[data-gjs-type=wrapper]>:is(h1,h2,h3,h4,p,ul,ol){padding-inline:24px}[data-gjs-type=wrapper]>a{margin-inline:24px}[data-gjs-type=wrapper]>img{max-width:calc(100% - 48px);margin-inline:24px}'
+    doc.head.append(aids)
+  }
+  const chrome = renderChrome(ctx)
+  const [top, bottom] = [chrome.top, chrome.bottom].map((html) => {
+    const box = doc.createElement('div')
+    box.setAttribute('data-dd-chrome', '')
+    box.style.cssText = 'pointer-events:none;user-select:none'
+    box.innerHTML = html
+    return box
+  })
+  if (root === doc.body) {
+    root.prepend(top!)
+    root.append(bottom!)
+  } else {
+    root.before(top!)
+    root.after(bottom!)
+  }
+}
+
+export function StudioClient({ page, snapshot, userCanPublish }: Props) {
+  const host = useRef<HTMLDivElement>(null)
+  const editorRef = useRef<Editor | null>(null)
+  const [ready, setReady] = useState(false)
+  const [locale, setLocale] = useState<Locale>('vi')
+  const [status, setStatus] = useState(page.status)
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [versions, setVersions] = useState<Version[] | null>(null)
+  /** English has its own layout (saved, or being started). Otherwise it follows the Vietnamese one. */
+  const [separate, setSeparate] = useState(Boolean(page.design.en))
+  const [rows, setRows] = useState<Row[] | null>(null)
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const base = useRef(page.updatedAt)
+  const designs = useRef(page.design)
+  const dirty = useRef(false)
+  const library = useRef(snapshot)
+  const pickDone = useRef<((id: string) => void) | null>(null)
+  const ctx = useRef<Ctx>({ snapshot, locale: 'vi', editing: false })
+  const backupKey = `dd-unsaved-design-${page.id}`
+  /** Work that a failed save left in this browser, waiting to be brought back. */
+  const [recoverable, setRecoverable] = useState<{ locale: Locale; project: any; at: string } | null>(null)
+  useEffect(() => {
+    try {
+      setRecoverable(JSON.parse(localStorage.getItem(backupKey) ?? 'null'))
+    } catch {
+      localStorage.removeItem(backupKey)
+    }
+  }, [backupKey])
+
+  // Payload's own media list: search, paging, upload and access rules come with it.
+  const [MediaDrawer, , drawer] = useListDrawer({ collectionSlugs: ['media'], uploads: true })
+  const drawerRef = useRef(drawer)
+  drawerRef.current = drawer
+
+  const pick = useCallback((kind: 'image' | 'video' | 'any', done: (id: string) => void) => {
+    pickDone.current = (id) => {
+      const item = library.current.media[id]
+      if (kind !== 'any' && item && item.kind !== kind) {
+        setNote({ bad: true, text: kind === 'video' ? 'Hãy chọn một video.' : 'Hãy chọn một ảnh.' })
+        return
+      }
+      done(id)
+    }
+    drawerRef.current.openDrawer()
+  }, [])
+
+  const load = useCallback((editor: Editor, lang: Locale) => {
+    ctx.current.locale = lang
+    const stored = designs.current[lang] ?? designs.current.vi
+    if (stored?.project) editor.loadProjectData(structuredClone(stored.project))
+    else editor.setComponents('')
+    refreshImages(editor, ctx.current)
+    editor.UndoManager.clear()
+    dirty.current = false
+  }, [])
+
+  /** Saved templates appear in the block panel next to the built-in blocks. */
+  const loadTemplates = useCallback(async (editor: Editor) => {
+    const res = await fetch('/api/templates?limit=200&sort=name&depth=0')
+    if (!res.ok) return
+    for (const doc of (await res.json()).docs) {
+      if (doc.data?.engine !== 'grapes') continue
+      editor.Blocks.add(`tpl-${doc.id}`, {
+        label: doc.name,
+        category: TEMPLATE_CATEGORY,
+        content: `${doc.data.html}${doc.data.css ? `<style>${doc.data.css}</style>` : ''}`,
+      })
+    }
+  }, [])
+
+  useEffect(() => {
+    let editor: Editor | undefined
+    let cancelled = false
+    void import('grapesjs').then(({ default: grapesjs }) => {
+      if (cancelled || !host.current) return
+      editor = grapesjs.init({
+        container: host.current,
+        height: '100%',
+        width: 'auto',
+        storageManager: false,
+        i18n: { locale: 'vi', localeFallback: 'en', detectLocale: false, messages: { vi } },
+        deviceManager: { devices: DEVICES },
+        // Style the selected element only. By default a change goes to its class: one heading restyles them all.
+        selectorManager: { componentFirst: true },
+        styleManager: { sectors: SECTORS as any },
+        canvas: { styles: ['/design-assets/site.css'] },
+        assetManager: {
+          custom: {
+            open(props: any) {
+              pick(props.types?.includes('video') ? 'video' : 'image', (id) => {
+                const item = library.current.media[id]
+                const target = editor!.getSelected()
+                if (target?.is('image')) {
+                  target.addAttributes({ 'data-media': id })
+                  target.set('src', item.url)
+                } else props.select?.(item.url, true)
+                props.close()
+              })
+            },
+            close() {},
+          },
+        },
+      })
+      editorRef.current = editor
+      setup(editor, () => ctx.current, pick)
+      // Same wrapper classes as the public page, so site styles and tokens apply. On <html>, and on every new
+      // frame: loading a design replaces the canvas document, and <body> attributes belong to GrapesJS.
+      const dress = (doc?: Document | null) => doc?.documentElement.classList.add('dd-page', 'dd-page--cream')
+      const frame = () => {
+        dress(editor!.Canvas.getDocument())
+        showChrome(editor!, ctx.current)
+      }
+      editor.on('canvas:frame:load', ({ window: inner }: { window: Window }) => {
+        dress(inner.document)
+        // The wrapper is drawn just after the frame reports ready.
+        setTimeout(() => editorRef.current && showChrome(editorRef.current, ctx.current), 300)
+      })
+      editor.on('load', () => {
+        load(editor!, 'vi')
+        setTimeout(frame, 300)
+        editor!.Panels.getButton('views', 'open-blocks')?.set('active', true)
+        editor!.on('update', () => (dirty.current = true))
+        void loadTemplates(editor!)
+        setReady(true)
+      })
+    })
+    const warn = (e: BeforeUnloadEvent) => {
+      if (dirty.current) e.preventDefault()
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      cancelled = true
+      window.removeEventListener('beforeunload', warn)
+      editorRef.current = null
+      editor?.destroy()
+    }
+  }, [load, loadTemplates, pick])
+
+  const onSelect = useCallback(async ({ doc }: { doc: any }) => {
+    drawerRef.current.closeDrawer()
+    if (!library.current.media[doc.id]) library.current.media[doc.id] = asMedia(doc)
+    pickDone.current?.(String(doc.id))
+  }, [])
+
+  /** Text being typed reaches the model only when editing ends, so end it before reading. */
+  const read = async (editor: Editor) => {
+    const editing = editor.getEditing()
+    if (editing) await (editing.view as any)?.disableEditing?.()
+    return { project: editor.getProjectData(), html: editor.getHtml(), css: editor.getCss({ avoidProtected: true }) ?? '' }
+  }
+
+  const post = async (body: object) => {
+    const res = await fetch(`/api/pages/${page.id}/design-save`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, baseUpdatedAt: base.current }),
+      signal: AbortSignal.timeout(30_000),
+    })
+    const json = await res.json().catch(() => null)
+    if (!res.ok) throw new Error(json?.message ?? json?.errors?.[0]?.message ?? `Lỗi ${res.status}`)
+    base.current = json.updatedAt
+    setStatus(json.status)
+  }
+
+  const save = async (approve = false) => {
+    const editor = editorRef.current!
+    if (approve && !separate) {
+      const rows = collectRows(editor)
+      const stale = rows.filter((r) => r.stale).length
+      const empty = rows.filter((r) => !r.en.trim()).length
+      const warning = [stale && `${stale} dòng tiếng Việt đã sửa sau khi dịch`, empty && `${empty} dòng chưa dịch (sẽ hiện tiếng Việt)`].filter(Boolean).join(', ')
+      if (!window.confirm(`Duyệt đăng cả tiếng Việt và bản dịch tiếng Anh của trang này?${warning ? `\n\nLưu ý: ${warning}.` : ''}`)) return
+    }
+    setBusy(true)
+    setNote(null)
+    const design = await read(editor)
+    const broken = unknownLinks(design.html, library.current)
+    try {
+      await post({ locale, ...design, approve })
+      designs.current = { ...designs.current, [locale]: design }
+      dirty.current = false
+      // A backup that has not been brought back yet stays until the person decides.
+      if (!recoverable) localStorage.removeItem(backupKey)
+      const what = separate ? `bản ${locale.toUpperCase()}` : 'trang (cả VI và EN)'
+      const done = approve ? `Đã lưu và duyệt đăng ${what}. Vào Bảng điều khiển bấm "Đăng website".` : 'Đã lưu nháp.'
+      setNote(
+        broken.length
+          ? { bad: true, text: `${done} NHƯNG có link không dẫn tới trang nào: ${broken.join(', ')}. Sửa trước khi đăng, nếu không cả lần đăng sẽ bị dừng.` }
+          : { text: done },
+      )
+    } catch (e) {
+      localStorage.setItem(backupKey, JSON.stringify({ locale, project: design.project, at: new Date().toISOString() }))
+      setNote({ bad: true, text: `${(e as Error).message} Bản đang sửa được giữ trong trình duyệt này.` })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const goTo = (next: Locale) => {
+    setLocale(next)
+    load(editorRef.current!, next)
+    setTimeout(() => editorRef.current && showChrome(editorRef.current, ctx.current), 300)
+  }
+
+  const switchLocale = (next: Locale) => {
+    if (next === locale) return
+    if (dirty.current && !window.confirm('Có thay đổi chưa lưu. Chuyển ngôn ngữ sẽ bỏ thay đổi đó?')) return
+    goTo(next)
+  }
+
+  const split = () => {
+    if (dirty.current) return setNote({ bad: true, text: 'Hãy bấm "Lưu nháp" trước, rồi mới tách bố cục tiếng Anh.' })
+    if (!window.confirm('Tạo bố cục riêng cho tiếng Anh? Từ đó sửa bố cục tiếng Việt sẽ không tự đổi bản tiếng Anh.')) return
+    setSeparate(true)
+    goTo('en')
+    bakeEnglish(editorRef.current!)
+    dirty.current = true
+    setNote({ text: 'Đang soạn bố cục riêng cho tiếng Anh. Bấm "Lưu nháp" để giữ lại.' })
+  }
+
+  const merge = async () => {
+    if (!window.confirm('Bỏ bố cục riêng của tiếng Anh, quay về dùng chung bố cục tiếng Việt? Bố cục riêng còn lấy lại được ở "Phiên bản".')) return
+    try {
+      if (designs.current.en) await post({ locale: 'en', remove: true })
+      designs.current = { vi: designs.current.vi }
+      setSeparate(false)
+      goTo('vi')
+      setNote({ text: 'Tiếng Anh đã dùng chung bố cục. Kiểm lại "Bản dịch EN".' })
+    } catch (e) {
+      setNote({ bad: true, text: (e as Error).message })
+    }
+  }
+
+  const applyRows = () => {
+    for (const row of rows ?? []) row.apply(row.en)
+    setRows(null)
+    setNote({ text: 'Đã ghi bản dịch vào trang. Bấm "Xem thử" để kiểm, rồi "Lưu nháp".' })
+  }
+
+  const openPreview = async () => {
+    const current = await read(editorRef.current!)
+    const viDesign = locale === 'vi' ? current : (designs.current.vi ?? current)
+    const enDesign = locale === 'en' ? current : separate ? (designs.current.en ?? viDesign) : viDesign
+    setPreview({ lang: locale, width: 1280, designs: { vi: viDesign, en: enDesign } })
+  }
+
+  const previewDoc = (p: Preview) =>
+    `<!doctype html><html lang="${p.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="${location.origin}/design-assets/site.css"><base href="${location.origin}/"></head><body>${renderDesignPage(asPublished(p.designs[p.lang]), { ...ctx.current, snapshot: library.current, locale: p.lang })}</body></html>`
+
+  /** The server turns the editor's <body> into <div class="dd-design">; the preview must do the same. */
+  const asPublished = (d: Stored) => ({ ...d, html: d.html.replace(/^<body/, '<div class="dd-design"').replace(/<\/body>$/, '</div>') })
+
+  const saveTemplate = async () => {
+    const editor = editorRef.current!
+    const wrapper = editor.getWrapper()!
+    const selected = editor.getSelected()
+    const whole = !selected || selected === wrapper
+    const name = window.prompt(whole ? 'Đặt tên mẫu cho CẢ TRANG' : `Đặt tên mẫu cho phần đang chọn (${selected!.getName()})`)?.trim()
+    if (!name) return
+    const html = whole ? editor.getHtml().replace(/^<body[^>]*>|<\/body>$/g, '') : selected!.toHTML()
+    const css = (whole ? editor.getCss({ avoidProtected: true }) : editor.getCss({ component: selected, avoidProtected: true } as any)) ?? ''
+    const res = await fetch('/api/templates', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, scope: whole ? 'page' : 'section', data: { engine: 'grapes', html, css } }),
+    })
+    if (!res.ok) return setNote({ bad: true, text: 'Không lưu được mẫu.' })
+    await loadTemplates(editor)
+    setNote({ text: `Đã lưu mẫu "${name}". Mẫu nằm trong bảng khối, nhóm "${TEMPLATE_CATEGORY}".` })
+  }
+
+  /** A linked copy: change one, the others on this page follow. */
+  const linkedCopy = () => {
+    const editor = editorRef.current!
+    const selected = editor.getSelected()
+    const parent = selected?.parent()
+    if (!selected || !parent) return setNote({ bad: true, text: 'Hãy chọn một phần trên trang trước.' })
+    const { Components } = editor
+    if (!Components.getSymbolInfo(selected).isSymbol) Components.addSymbol(selected)
+    const copy = Components.addSymbol(selected)
+    if (copy) parent.append(copy, { at: selected.index() + 1 })
+    setNote({ text: 'Đã thêm một bản liên kết ngay bên dưới. Sửa một bản, bản kia đổi theo (trong trang này).' })
+  }
+
+  const showVersions = async () => {
+    if (versions) return setVersions(null)
+    const res = await fetch(`/api/pages/${page.id}/editor-versions`)
+    setVersions((await res.json()).versions)
+  }
+
+  const recover = () => {
+    const editor = editorRef.current!
+    if (!recoverable || !window.confirm('Thay bản đang hiện bằng bản chưa lưu được trước đó?')) return
+    if (recoverable.locale === 'en') setSeparate(true)
+    setLocale(recoverable.locale)
+    ctx.current.locale = recoverable.locale
+    editor.loadProjectData(recoverable.project)
+    refreshImages(editor, ctx.current)
+    dirty.current = true
+    setRecoverable(null)
+    setNote({ text: 'Đã lấy lại bản chưa lưu. Xem kỹ rồi bấm lưu.' })
+  }
+
+  const restore = async (versionId: string) => {
+    if (!window.confirm(dirty.current ? 'Có thay đổi chưa lưu. Khôi phục phiên bản sẽ bỏ phần đó. Tiếp tục?' : 'Đưa bản nháp của trang về phiên bản này?')) return
+    const res = await fetch(`/api/pages/${page.id}/editor-restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ versionId, baseUpdatedAt: base.current }),
+    })
+    const json = await res.json()
+    if (!res.ok) return setNote({ bad: true, text: json.message ?? 'Không khôi phục được.' })
+    dirty.current = false
+    window.location.reload()
+  }
+
+  const button = (label: string, onClick: () => void, disabled = false) => (
+    <button type="button" disabled={!ready || disabled} onClick={onClick}>{label}</button>
+  )
+
+  return (
+    <div className="dd-studio">
+      <div className="dd-studio__bar">
+        {/* The dashboard holds "Đăng website". */}
+        <a href="/admin">← Quản trị</a>
+        <strong>{page.title}</strong>
+        <span>{status === 'published' ? 'Đã duyệt' : 'Nháp'}</span>
+        <span className="dd-studio__gap" />
+        {separate ? (
+          <>
+            {(['vi', 'en'] as const).map((l) => (
+              <button key={l} type="button" aria-pressed={locale === l} disabled={!ready} onClick={() => switchLocale(l)}>{l.toUpperCase()}</button>
+            ))}
+            {button('Dùng chung bố cục', merge)}
+          </>
+        ) : (
+          <>
+            {button('Bản dịch EN', () => setRows(collectRows(editorRef.current!)))}
+            {button('Tách bố cục EN', split)}
+          </>
+        )}
+        {button('Xem thử', openPreview)}
+        {button('Lưu làm mẫu', saveTemplate)}
+        {button('Bản liên kết', linkedCopy)}
+        {button('Hoàn tác', () => editorRef.current?.UndoManager.undo())}
+        {button('Làm lại', () => editorRef.current?.UndoManager.redo())}
+        {recoverable && button('Lấy lại bản chưa lưu', recover)}
+        <button type="button" onClick={showVersions}>Phiên bản</button>
+        {button('Lưu nháp', () => save(false), busy)}
+        {userCanPublish && button('Lưu & duyệt đăng', () => save(true), busy)}
+      </div>
+      {note && <div className={`dd-studio__note${note.bad ? ' dd-studio__note--bad' : ''}`} role="status">{note.text}</div>}
+      {versions && (
+        <ul className="dd-studio__versions">
+          {versions.map((v) => (
+            <li key={v.id}>
+              {time(v.updatedAt)} · {v.status === 'published' ? 'đã duyệt' : 'nháp'}
+              <button type="button" onClick={() => restore(v.id)}>Khôi phục</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="dd-studio__canvas">
+        <div ref={host} />
+      </div>
+      {rows && (
+        <div className="dd-studio__overlay" role="dialog" aria-label="Bản dịch tiếng Anh">
+          <div className="dd-studio__bar">
+            <strong>Bản dịch tiếng Anh (bố cục dùng chung)</strong>
+            <span>Còn trống {rows.filter((r) => !r.en.trim()).length}/{rows.length} dòng. Dòng trống sẽ hiện tiếng Việt.</span>
+            <span className="dd-studio__gap" />
+            <button type="button" onClick={() => setRows(null)}>Huỷ</button>
+            <button type="button" onClick={applyRows}>Ghi bản dịch</button>
+          </div>
+          <div className="dd-studio__rows">
+            {rows.map((row, i) => (
+              <label key={row.key}>
+                <span><small>{row.where}{row.stale ? ' · ⚠ tiếng Việt đã sửa sau khi dịch' : ''}</small>{row.vi}</span>
+                <textarea aria-label={`EN: ${row.vi}`} rows={2} value={row.en} onChange={(e) => setRows(rows.map((r, n) => (n === i ? { ...r, en: e.target.value } : r)))} />
+              </label>
+            ))}
+            {!rows.length && <p>Trang chưa có chữ nào.</p>}
+          </div>
+        </div>
+      )}
+      {preview && (
+        <div className="dd-studio__overlay" role="dialog" aria-label="Xem thử">
+          <div className="dd-studio__bar">
+            <strong>Xem thử bản đang sửa (chưa chạy hiệu ứng)</strong>
+            <span className="dd-studio__gap" />
+            {(['vi', 'en'] as const).map((l) => (
+              <button key={l} type="button" aria-pressed={preview.lang === l} onClick={() => setPreview({ ...preview, lang: l })}>{l.toUpperCase()}</button>
+            ))}
+            {WIDTHS.map(([width, label]) => (
+              <button key={width} type="button" aria-pressed={preview.width === width} onClick={() => setPreview({ ...preview, width })}>{label}</button>
+            ))}
+            <button type="button" onClick={() => setPreview(null)}>Đóng</button>
+          </div>
+          <div className="dd-studio__frame">
+            <iframe title="Xem thử" sandbox="allow-same-origin" style={{ width: preview.width }} srcDoc={previewDoc(preview)} />
+          </div>
+        </div>
+      )}
+      <datalist id="dd-links">
+        {siteLinks(snapshot).map((url) => (
+          <option key={url} value={url} />
+        ))}
+      </datalist>
+      <MediaDrawer onSelect={onSelect} />
+    </div>
+  )
+}
