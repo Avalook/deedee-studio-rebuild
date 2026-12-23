@@ -13,7 +13,8 @@ name="DeeDee-$version"
 [ ! -e "$out/$name.zip" ] || { echo "Đã có $out/$name.zip" >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-git archive --prefix="$name/" "$version" | tar -xf - -C "$work"
+# Normal rights for the source: containers read some of these files as another user.
+(umask 022; git archive --prefix="$name/" "$version" | tar -xf - -C "$work")
 deploy/backup.sh "$work/$name/deploy/data"
 (cd "$work" && zip -qry "$out/$name.zip" "$name")
 (cd "$out" && shasum -a 256 "$name.zip" >"$name.zip.sha256")

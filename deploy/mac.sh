@@ -151,6 +151,9 @@ show() {
 start() {
   echo "Đang khởi động DeeDee (lần đầu mất vài phút)…"
   docker_up
+  # Docker Desktop shares only some folders of the Mac; elsewhere our files would appear as empty folders.
+  docker run --rm -v "$PWD/init-db.sql:/x:ro" caddy:2-alpine test -f /x 2>/dev/null ||
+    { echo "Docker không đọc được thư mục này. Chuyển cả thư mục DeeDee vào Documents hoặc Projects rồi chạy lại." >&2; exit 1; }
   first_env
   # Rebuilt every time so that code changes apply; with nothing changed it takes seconds.
   if ! docker compose build cms >"$RUN/build.log" 2>&1; then
