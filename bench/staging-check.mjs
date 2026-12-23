@@ -2,7 +2,7 @@
 //   node bench/staging-check.mjs                 (the Mac stack on 127.0.0.1)
 //   SITE=… ADMIN=… PREVIEW=… node bench/staging-check.mjs   (other addresses; not a tunnel locked to emails,
 //   which lets no script in)
-// Creates a throwaway page and picture and removes them again. Publishes twice and rolls back once.
+// TEST_VIDEO=<small.mp4> is required. Creates a throwaway page, picture and video and removes them again. Publishes twice and rolls back once.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 const deploy = path.join(path.dirname(fileURLToPath(import.meta.url)), '../deploy')
 const SITE = process.env.SITE || 'http://localhost:8081'
 const ADMIN = process.env.ADMIN || 'http://localhost:8082'
-const PREVIEW = process.env.PREVIEW || 'http://localhost:8083'
+const PREVIEW = process.env.PREVIEW || 'http://localhost:8081'
 const accounts = Object.fromEntries(
   readFileSync(path.join(deploy, 'ACCOUNTS.local.txt'), 'utf8')
     .split('\n')
@@ -20,6 +20,9 @@ const accounts = Object.fromEntries(
 )
 const sitePass = /mật khẩu (\S+)/.exec(readFileSync(path.join(deploy, 'site-password.local.txt'), 'utf8'))[1]
 const basic = { Authorization: `Basic ${Buffer.from(`deedee:${sitePass}`).toString('base64')}` }
+
+const video_file = process.env.TEST_VIDEO
+if (!video_file) throw new Error('Cần TEST_VIDEO=<tệp mp4 nhỏ>')
 
 let failed = 0
 let passed = 0
@@ -114,6 +117,18 @@ if (media?.url) {
   check('Tệp ảnh mở được theo tên', r.status === 200, r.status)
 }
 
+const mp4 = readFileSync(video_file)
+const videoForm = new FormData()
+videoForm.append('file', new Blob([mp4], { type: 'video/mp4' }), 'thu-staging.mp4')
+videoForm.append('_payload', JSON.stringify({ alt: 'thử video' }))
+r = await api('/api/media', { token: editor.token, method: 'POST', form: videoForm })
+const video = r.body.doc
+check('Tải video lên được', r.status === 201 && video?.kind === 'video', `${r.status} ${r.text}`)
+if (video?.url) {
+  r = await api(new URL(video.url, ADMIN).pathname, { headers: { Range: 'bytes=0-99' } })
+  check('Tệp video mở được', r.status === 200 || r.status === 206, r.status)
+}
+
 const slug = `thu-staging-${Date.now().toString(36)}`
 r = await api('/api/pages/editor-new', { token: admin.token, method: 'POST', json: { title: 'Thử staging', slug, engine: 'grapes' } })
 const id = r.body.id
@@ -138,12 +153,14 @@ const preview = await run('preview')
 check('Dựng bản xem trước', preview.release.status === 'ready', preview.release.error)
 const token = new URL(preview.status.previewUrl).searchParams.get('token')
 check('Địa chỉ xem trước đúng cấu hình', preview.status.previewUrl.startsWith(PREVIEW), preview.status.previewUrl.split('?')[0])
-r = await api(`/${slug}/`, { base: PREVIEW })
-check('Xem trước: không có mã thì 401', r.status === 401, r.status)
-r = await api(`/${slug}/?token=${token}`, { base: PREVIEW })
+r = await api(`/${slug}/`, { base: PREVIEW, headers: basic })
+check('Xem trước: không có mã thì không thấy bản nháp', [401, 404].includes(r.status) && !r.text.includes(`Trang thử ${slug}`), r.status)
+r = await api(`/${slug}/?token=${token}`, { base: PREVIEW, headers: basic })
 const previewCookie = (r.headers.get('set-cookie') ?? '').split(';')[0]
-r = await api(`/${slug}/`, { base: PREVIEW, headers: { Cookie: previewCookie } })
-check('Xem trước: thấy bản nháp', r.status === 200 && r.text.includes(slug), r.status)
+r = await api(`/${slug}/`, { base: PREVIEW, headers: { ...basic, Cookie: previewCookie } })
+check('Xem trước: thấy bản nháp, có nhãn bản nháp', r.status === 200 && r.text.includes(slug) && r.text.includes('BẢN NHÁP'), r.status)
+r = await api('/thoat-xem-truoc', { base: PREVIEW, headers: { ...basic, Cookie: previewCookie } })
+check('Xem trước: thoát được', r.status === 302 && /dd_preview=;/.test(r.headers.get('set-cookie') ?? ''), r.status)
 r = await api(`/${slug}/`, { base: SITE, headers: basic })
 check('Bản nháp chưa lên web', r.status === 404, r.status)
 
@@ -174,6 +191,7 @@ check('Không đọc được tệp ngoài web', r.status === 404 && !/SECRET/.t
 
 // ---------- clean up ----------
 await api(`/api/pages/${id}`, { token: admin.token, method: 'DELETE' })
+if (video?.id) await api(`/api/media/${video.id}`, { token: admin.token, method: 'DELETE' })
 if (media?.id) await api(`/api/media/${media.id}`, { token: admin.token, method: 'DELETE' })
 const last = await run('publish')
 check('Dọn trang thử và đăng lại', last.release.status === 'live', last.release.error)

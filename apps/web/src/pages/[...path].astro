@@ -17,6 +17,10 @@ const body = renderBody(snapshot, route);
 const icon = snapshot.media[snapshot.settings.logoId ?? '']?.url;
 const vi = route.locale === 'vi' ? route.path : route.alternate;
 const en = route.locale === 'en' ? route.path : route.alternate;
+// Without a written description, the first real paragraph of the page.
+const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const paragraph = [...body.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].map((m) => plain(m[1]!)).find((text) => text.length > 60);
+const description = route.description || (paragraph && paragraph.length > 160 ? `${paragraph.slice(0, 157).trimEnd()}…` : paragraph) || route.title;
 ---
 <!doctype html>
 <html lang={route.locale}>
@@ -25,7 +29,9 @@ const en = route.locale === 'en' ? route.path : route.alternate;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{route.title}</title>
     {icon && <link rel="icon" href={icon} />}
-    {route.description && <meta name="description" content={route.description} />}
+    <meta name="description" content={description} />
+    <link rel="canonical" href={encodeURI(route.path)} />
+    <meta property="og:description" content={description} />
     {snapshot.release.preview && <meta name="robots" content="noindex" />}
     {!route.alternate.match(/^\/(en\/)?$/) || route.page.kind === 'home' ? (
       <Fragment>
@@ -37,6 +43,14 @@ const en = route.locale === 'en' ? route.path : route.alternate;
     {image && <meta property="og:image" content={encodeURI(image)} />}
   </head>
   <body>
+    {snapshot.release.preview && (
+      <p style="position:fixed;z-index:99999;left:12px;bottom:12px;margin:0;padding:8px 14px;border-radius:8px;background:#111;color:#fff;font:14px/1.4 system-ui,sans-serif">
+        Đang xem BẢN NHÁP · <a href="/thoat-xem-truoc" style="color:#ffd24a">Thoát</a>
+      </p>
+    )}
+    {!/<h1\b/.test(body) && (
+      <h1 style="position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap">{route.title.split(' | ')[0]}</h1>
+    )}
     <Fragment set:html={body} />
     <script>
       import { initSite } from '@dd/ui/client';

@@ -9,9 +9,11 @@ Nhấp đúp `Start-DeeDee.command`, `Stop-DeeDee.command`, `Status-DeeDee.comma
 - Lần đầu: nạp nội dung từ repo M1.2 trên cùng máy, tự sinh mật khẩu mới, đăng web. Mật khẩu nằm ở
   `deploy/site-password.local.txt` (vào web) và `deploy/ACCOUNTS.local.txt` (quản trị). Hai tệp này không lên Git.
 - Tắt và bật lại không mất dữ liệu (nằm trong volume Docker). Đừng chạy `docker compose down -v`: lệnh đó xoá dữ liệu.
-- Ra Internet: ghi mỗi email được phép vào một dòng trong `deploy/allowed-mails.txt`; cần `cloudflared` từ 2026.9.3.
-  Thiếu một trong hai thì chỉ chạy trên máy. Địa chỉ tunnel đổi sau mỗi lần Start. Phần tunnel chưa chạy thử lần nào.
-- Kiểm tra: `node bench/staging-check.mjs` (khi stack đang chạy) và `deploy/ci-local.sh` (thay GitHub Actions).
+- Ra Internet: ghi mỗi email được phép vào một dòng trong `deploy/allowed-mails.txt`; cần `cloudflared` từ 2026.9.2.
+  Thiếu một trong hai thì chỉ chạy trên máy. Địa chỉ tunnel đổi sau mỗi lần Start.
+  Có hai địa chỉ: web (kèm xem trước bản nháp) và quản trị. Quản trị không gộp chung, vì HTML do editor tạo nằm
+  trên trang web; chung địa chỉ thì một đoạn mã lọt bộ lọc sẽ dùng được phiên đăng nhập của admin. Khi mở tunnel, script tự kiểm người lạ bị chuyển sang trang đăng nhập Cloudflare, không thì đóng lại.
+- Kiểm tra: `TEST_VIDEO=<tệp mp4 nhỏ> node bench/staging-check.mjs` (khi stack đang chạy) và `deploy/ci-local.sh` (thay GitHub Actions).
 
 ## Cần có
 

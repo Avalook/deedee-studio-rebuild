@@ -60,8 +60,14 @@ function previewAllowed(req, url, res) {
     res.end()
     return 'redirected'
   }
-  const cookie = /(?:^|;\s*)dd_preview=([a-f0-9]+)/.exec(req.headers.cookie ?? '')
-  return same(cookie?.[1])
+  const cookie = /(?:^|;\s*)dd_preview=([a-f0-9]*)/.exec(req.headers.cookie ?? '')
+  if (cookie && !same(cookie[1])) {
+    // A cookie from another stack on this host or from before a reset: drop it, or a shared address stays shut.
+    res.writeHead(302, { 'Set-Cookie': 'dd_preview=; Path=/; Max-Age=0', Location: url.pathname.replace(/^\/+/, '/') + url.search, 'Cache-Control': 'no-store' })
+    res.end()
+    return 'redirected'
+  }
+  return Boolean(cookie)
 }
 
 async function handle(req, res, { dir, preview }) {
@@ -77,6 +83,11 @@ async function handle(req, res, { dir, preview }) {
   })
 
   if (preview) {
+    // Leaving the preview: needed where drafts and the live site share one address.
+    if (url.pathname === '/thoat-xem-truoc') {
+      res.writeHead(302, { 'Set-Cookie': 'dd_preview=; Path=/; Max-Age=0', Location: process.env.SITE_URL || '/', 'Cache-Control': 'no-store' }).end()
+      return
+    }
     const allowed = previewAllowed(req, url, res)
     if (allowed === 'redirected') return
     if (!allowed) {
@@ -92,7 +103,7 @@ async function handle(req, res, { dir, preview }) {
   if (!found) {
     const moved = await legacyTarget(root, url.pathname)
     if (moved) {
-      res.writeHead(moved.status, { Location: moved.to + url.search, 'Cache-Control': 'no-cache' }).end()
+      res.writeHead(moved.status, { Location: moved.to + (moved.to.includes('?') ? url.search.replace('?', '&') : url.search), 'Cache-Control': 'no-cache' }).end()
       return
     }
     status = 404

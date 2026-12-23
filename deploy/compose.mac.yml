@@ -3,7 +3,7 @@
 x-urls: &urls
   PUBLIC_CMS_URL: ${ADMIN_URL:-http://localhost:8082}
   SITE_URL: ${SITE_URL:-http://localhost:8081}
-  PREVIEW_URL: ${PREVIEW_URL:-http://localhost:8083}
+  PREVIEW_URL: ${PREVIEW_URL:-http://localhost:8081}
   # Relative, so a published page works at whatever address the tunnel has today.
   FORM_ENDPOINT: /contact
   FORMS_ORIGINS: ${SITE_URL:-http://localhost:8081}
@@ -19,6 +19,5 @@ services:
     ports: !override
       - 127.0.0.1:8081:8081
       - 127.0.0.1:8082:8082
-      - 127.0.0.1:8083:8083
     volumes:
       - ./Caddyfile.mac:/etc/caddy/Caddyfile:ro

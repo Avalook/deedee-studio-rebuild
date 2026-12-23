@@ -22,6 +22,13 @@ Disallow: /
 		reverse_proxy @forms forms:4410 {
 			header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
 		}
+		# Drafts share this address (one sign-in less for a tunnel): a preview token or its cookie picks them.
+		# Both are static sanitized pages; the admin app stays on its own address so that no page can use its session.
+		reverse_proxy /thoat-xem-truoc static:4401
+		@token query token=*
+		reverse_proxy @token static:4401
+		@draft header_regexp Cookie (^|;\s*)dd_preview=
+		reverse_proxy @draft static:4401
 		reverse_proxy static:4400
 	}
 }
@@ -33,10 +40,4 @@ Disallow: /
 		respond /api/users/first-register* 403
 		reverse_proxy cms:3000
 	}
-}
-
-# Draft preview (token handed out by the admin app).
-:8083 {
-	import private
-	reverse_proxy static:4401
 }
