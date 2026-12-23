@@ -16,14 +16,12 @@ export const Hero = block('hero', {
     title: localized('Title (one line per row)', true),
     subtitle: localized('Line under the title'),
     buttons: { type: 'array', label: 'Buttons', arrayFields: { label: localized('Label'), href: localized('Link') }, getItemSummary: (i: { label?: Localized }) => i.label?.vi ?? 'Button' },
-    playLabel: localized('Play button name'),
-    pauseLabel: localized('Pause button name'),
     stripes: yesNo('Striped tint'),
   },
-  defaultProps: { videoId: '', posterId: '', title: L('Direction.\nProduction.\nAnimation.', 'Direction.\nProduction.\nAnimation.'), subtitle: L('', ''), buttons: [], playLabel: L('Phát video', 'Play video'), pauseLabel: L('Tạm dừng video', 'Pause video'), stripes: true },
-  render: ({ videoId, posterId, title, subtitle, buttons, playLabel, pauseLabel, stripes }, ctx) => (
+  defaultProps: { videoId: '', posterId: '', title: L('Direction.\nProduction.\nAnimation.', 'Direction.\nProduction.\nAnimation.'), subtitle: L('', ''), buttons: [], stripes: true },
+  render: ({ videoId, posterId, title, subtitle, buttons, stripes }, ctx) => (
     <section className="masthead">
-      <BgVideo ctx={ctx} id={videoId} posterId={posterId} eager playLabel={t(playLabel, ctx.locale)} pauseLabel={t(pauseLabel, ctx.locale)} />
+      <BgVideo ctx={ctx} id={videoId} posterId={posterId} eager />
       {stripes ? <div className="masthead__tint" aria-hidden="true" /> : null}
       <div className="masthead__copy">
         <h1 className="masthead__title">{t(title, ctx.locale).split('\n').map((line, i) => <span key={i}>{line} </span>)}</h1>
@@ -206,14 +204,25 @@ function laurels(label: string) {
   return { type: 'array', label, arrayFields: { imageId: ref('image', 'Laurel') }, getItemSummary: (i: { imageId?: string }, n?: number) => i.imageId || `Laurel ${(n ?? 0) + 1}` }
 }
 
-/** The laurels in `rows` strips; client.ts moves each strip on by one every two seconds. */
+/**
+ * The laurels in `rows` strips that slide without end, each row against the one above it. Same mechanism as the partner
+ * logos: three copies in one track. The live site steps instead; sliding was asked for on 23/12/2026.
+ */
 function strips(ctx: Ctx, items: { imageId?: string }[], rows: number, sizes: string) {
   const at = (row: number) => Math.floor((items.length * row) / rows)
-  return Array.from({ length: rows }, (_, row) => items.slice(at(row), at(row + 1))).filter((list) => list.length).map((list, row) => (
-    <ul key={row} className="aw__strip" data-strip>
-      {list.map((item, i) => <li key={i} className="aw__item"><Img ctx={ctx} id={item.imageId} sizes={sizes} /></li>)}
-    </ul>
-  ))
+  return Array.from({ length: rows }, (_, row) => items.slice(at(row), at(row + 1))).filter((list) => list.length).map((list, row) => {
+    // One copy must be wider than the strip (5 laurels), or a gap would show.
+    const times = 3 * Math.ceil(6 / list.length)
+    return (
+      <div key={row} className="aw__strip" data-marquee>
+        <ul className={`aw__track${row % 2 ? '' : ' aw__track--right'}`}>
+          {Array.from({ length: times }, (_, copy) => list.map((item, i) => (
+            <li key={`${copy}-${i}`} className="aw__item" aria-hidden={copy ? true : undefined}><Img ctx={ctx} id={item.imageId} sizes={sizes} alt={copy ? '' : undefined} /></li>
+          )))}
+        </ul>
+      </div>
+    )
+  })
 }
 
 /** The three groups of the news page; also the values of the "topic" field in the CMS. */

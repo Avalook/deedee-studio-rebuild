@@ -340,7 +340,6 @@ const homeLayout = layout(
   { header: 'overlay', darkPhone: false, footer: true },
   b('Hero', {
     videoId: 'm-hero-video', posterId: '', title: L(home.vi.heroTitle.replace(/\. /g, '.\n'), home.en.heroTitle.replace(/\. /g, '.\n')), subtitle: both('heroSubtitle'), stripes: true,
-    playLabel: both('heroPlay'), pauseLabel: both('heroPause'),
     buttons: [{ label: both('heroShort'), href: link('/contact-short-form') }, { label: both('heroLong'), href: link('/contact-long-form') }],
   }),
   b('Partners', { title: both('partnersTitle') }),

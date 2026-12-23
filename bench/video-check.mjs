@@ -1,4 +1,4 @@
-// Hero video after the early-start script: plays, pauses with the button, and stays still for reduced motion.
+// Hero video after the early-start script: plays by itself, and stays still for reduced motion.
 //   SITE_URL=http://localhost:4500 node bench/video-check.mjs
 import { chromium } from 'playwright'
 
@@ -14,10 +14,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
     const v = document.querySelector('video[data-src]')
     return { src: Boolean(v.getAttribute('src')), paused: v.paused }
   })
-  const before = await state()
-  await page.locator('[data-video-toggle]').first().click()
-  await page.waitForTimeout(800)
-  result[reducedMotion] = { before, afterButton: await state(), errors }
+  result[reducedMotion] = { ...(await state()), errors }
   await page.close()
 }
 console.log(JSON.stringify(result))

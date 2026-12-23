@@ -52,33 +52,13 @@ function videos() {
   const quiet = reducedMotion() || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
   for (const video of $$<HTMLVideoElement>('video[data-src]')) {
     const host = video.parentElement!
-    const toggle = host.querySelector<HTMLButtonElement>(':scope > [data-video-toggle]')
-    let userPaused = quiet
     let visible = false
-    const load = () => { if (!video.getAttribute('src')) video.src = video.dataset.src! }
-    const sync = () => {
-      if (!toggle) return
-      const playing = !video.paused
-      toggle.dataset.state = playing ? 'playing' : 'paused'
-      toggle.setAttribute('aria-label', (playing ? toggle.dataset.pauseLabel : toggle.dataset.playLabel) ?? '')
-    }
     const apply = () => {
-      if (visible && !userPaused && !document.hidden) {
-        load()
-        video.play().catch(sync)
+      if (visible && !quiet && !document.hidden) {
+        // With no source yet the <video> is transparent over the poster image.
+        if (!video.getAttribute('src')) video.src = video.dataset.src!
+        video.play().catch(() => {})
       } else video.pause()
-    }
-    // With no source yet the <video> is transparent over the poster image.
-    video.addEventListener('play', sync)
-    video.addEventListener('pause', sync)
-    if (toggle) {
-      toggle.hidden = false
-      sync()
-      toggle.addEventListener('click', () => {
-        userPaused = !video.paused
-        visible = true
-        apply()
-      })
     }
     const watch = () => new IntersectionObserver(([entry]) => { visible = entry!.isIntersecting; apply() }, { threshold: 0.05 }).observe(host)
     // After load, so the poster and fonts are not competing with the video.
@@ -88,61 +68,18 @@ function videos() {
   }
 }
 
-/** Endless logo strip: 40 px a second whatever its length (the track holds three copies of the logos). */
+/** Endless strips (partner logos, awards): 40 px a second whatever the length (the track holds three equal copies). */
 function marquees() {
   for (const el of $$('[data-marquee]')) {
     const track = el.firstElementChild as HTMLElement
     const pace = () => { track.style.animationDuration = `${Math.round(track.scrollWidth / 3 / 40)}s` }
     pace()
     new ResizeObserver(pace).observe(track)
-    new IntersectionObserver(([entry]) => el.toggleAttribute('data-offscreen', !entry!.isIntersecting)).observe(el)
-  }
-}
-
-/**
- * [data-strip]: a row that moves on by one item every two seconds and never ends. At once on wide screens, gliding on
- * phones. It scrolls natively, so a finger or the keyboard can move it too, and it stands still meanwhile.
- */
-function stripsOn() {
-  if (reducedMotion()) return
-  for (const strip of $$('[data-strip]')) {
-    const items = [...strip.children] as HTMLElement[]
-    if (items.length < 2) continue
-    for (const item of items) {
-      const copy = item.cloneNode(true) as HTMLElement
-      copy.setAttribute('aria-hidden', 'true')
-      strip.append(copy)
-    }
-    let visible = false
-    let hover = false
-    let touched = 0
-    const step = () => items[1]!.offsetLeft - items[0]!.offsetLeft
-    const glide = (from: number, to: number) => {
-      const start = performance.now()
-      const frame = (now: number) => {
-        if (touched > start) return
-        const p = Math.min(1, (now - start) / 800)
-        strip.scrollLeft = from + (to - from) * (p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2)
-        if (p < 1) requestAnimationFrame(frame)
-      }
-      requestAnimationFrame(frame)
-    }
-    new IntersectionObserver(([entry]) => { visible = entry!.isIntersecting }).observe(strip)
-    strip.addEventListener('pointerenter', (event) => { hover = event.pointerType === 'mouse' })
-    strip.addEventListener('pointerleave', () => { hover = false })
-    for (const kind of ['pointerdown', 'touchmove', 'wheel', 'keydown']) strip.addEventListener(kind, () => { touched = performance.now() }, { passive: true })
-    setInterval(() => {
-      if (!visible || hover || document.hidden || strip.contains(document.activeElement) || (touched && performance.now() - touched < 4000)) return
-      const width = step()
-      if (!width) return
-      const loop = width * items.length
-      // Second half = the copies: jump back by one whole round, which looks the same.
-      if (strip.scrollLeft >= loop - 1) strip.scrollLeft -= loop
-      const from = strip.scrollLeft
-      const to = (Math.round(from / width) + 1) * width
-      if (innerWidth < 750) glide(from, to)
-      else strip.scrollLeft = to
-    }, 2000)
+    new IntersectionObserver(([entry]) => {
+      el.toggleAttribute('data-offscreen', !entry!.isIntersecting)
+      // Lazy pictures would otherwise start loading only once they slide in.
+      if (entry!.isIntersecting) for (const img of $$<HTMLImageElement>('img[loading=lazy]', track)) img.loading = 'eager'
+    }, { rootMargin: '200px 0px' }).observe(el)
   }
 }
 
@@ -423,7 +360,6 @@ export function initSite() {
   disclosures()
   videos()
   marquees()
-  stripsOn()
   lightboxes()
   filters()
   quotes()

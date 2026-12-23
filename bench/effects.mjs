@@ -38,7 +38,7 @@ const hover = (selector, property = 'backgroundColor', on = selector) => async (
 
 await Promise.all([
   on('/', 'Dải logo đối tác chạy', async (page) => {
-    await page.locator('[data-marquee]').scrollIntoViewIfNeeded()
+    await page.locator('[data-marquee]').first().scrollIntoViewIfNeeded()
     await page.waitForTimeout(400)
     const a = await left(page)
     await page.waitForTimeout(1000)
@@ -47,23 +47,30 @@ await Promise.all([
     return `${speed.toFixed(0)}px/giây`
   }),
   on('/', 'Giảm chuyển động: dải logo đứng yên', async (page) => {
-    await page.locator('[data-marquee]').scrollIntoViewIfNeeded()
+    await page.locator('[data-marquee]').first().scrollIntoViewIfNeeded()
     const a = await left(page)
     await page.waitForTimeout(700)
     need(a === (await left(page)), 'vẫn chạy')
   }, { reducedMotion: 'reduce' }),
-  on('/', 'Dải giải thưởng tự sang', async (page) => {
-    const strip = page.locator('[data-strip]:visible').first()
-    await strip.scrollIntoViewIfNeeded()
+  on('/', 'Giải thưởng: hai dòng chạy ngược chiều', async (page) => {
+    const rows = page.locator('.aw [data-marquee]:visible > *')
+    await page.locator('.aw').scrollIntoViewIfNeeded()
     await page.mouse.move(2, 2)
-    const a = await strip.evaluate((el) => el.scrollLeft)
-    await page.waitForTimeout(4600)
-    need((await strip.evaluate((el) => el.scrollLeft)) !== a, 'không sang')
+    await page.waitForTimeout(1500)
+    const at = () => rows.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().x))
+    const a = await at()
+    await page.waitForTimeout(1000)
+    const moved = (await at()).map((x, i) => Math.round(x - a[i]))
+    need(moved.length === 2 && moved[0] > 25 && moved[1] < -25, moved.join(' '))
+    const blank = await rows.evaluateAll((all) => all.flatMap((el) => [...el.querySelectorAll('img')]).filter((img) => !img.complete || !img.naturalWidth).length)
+    need(!blank, `${blank} ảnh chưa tải`)
+    return `${moved.join(' và ')} px/giây`
   }),
-  on('/', 'Video đầu trang phát và dừng được', async (page) => {
+  on('/', 'Video đầu trang tự phát và lặp lại, không có nút dừng', async (page) => {
     await page.waitForFunction(() => { const v = document.querySelector('video'); return v && !v.paused && v.currentTime > 0 }, undefined, { timeout: 15000 })
-    await page.locator('[data-video-toggle]').first().click()
-    need(await page.locator('video').first().evaluate((v) => v.paused), 'không dừng')
+    const back = await page.locator('video').first().evaluate(async (v) => { v.currentTime = v.duration - 0.5; await new Promise((ok) => setTimeout(ok, 2500)); return !v.paused && v.currentTime < 10 })
+    need(back, 'không lặp lại')
+    need(!(await page.locator('.masthead button').count()), 'có nút trên video')
   }),
   on('/', 'Rê chuột: nút', hover('.btn')),
   on('/', 'Rê chuột: tên bài viết', hover('.nw__name', 'color', '.nw__card')),
@@ -132,6 +139,10 @@ await Promise.all([
     await page.locator('[data-lang-menu] a').click()
     await page.waitForURL(/\/en\/our-work/)
     return names
+  }),
+  on('/our-work', 'Địa chỉ báo cho Google và ảnh chia sẻ có đủ tên miền', async (page) => {
+    const urls = await page.locator('link[rel=canonical], link[hreflang], meta[property="og:image"]').evaluateAll((all) => all.map((e) => e.getAttribute('href') ?? e.getAttribute('content')))
+    need(urls.length >= 3 && urls.every((u) => /^https?:\/\/[^/]+\//.test(u)), urls.join(' '))
   }),
   on('/en/carrers', 'Trang tiếng Anh không lẫn tiêu đề tiếng Việt', async (page) => {
     const title = (await page.locator('h1').innerText()).replace(/\s+/g, ' ').trim()

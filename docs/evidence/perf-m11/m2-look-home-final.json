@@ -1,0 +1,121 @@
+{
+ "startedAt": "2026-12-23T11:52:36.391Z",
+ "at": "2026-12-23T11:53:03.816Z",
+ "browser": "159.0.8154.113",
+ "rounds": 3,
+ "settleMs": 5000,
+ "protocol": "http/1.1",
+ "network": {
+  "offline": false,
+  "latency": 562.5,
+  "downloadThroughput": 180000,
+  "uploadThroughput": 84375
+ },
+ "cpu": 4,
+ "results": [
+  {
+   "page": "home",
+   "case": "new-opt",
+   "lcpEl": "span Production. ",
+   "metrics": {
+    "fcp": {
+     "median": 736,
+     "min": 736,
+     "max": 744,
+     "n": 3
+    },
+    "lcp": {
+     "median": 792,
+     "min": 780,
+     "max": 800,
+     "n": 3
+    },
+    "lcpEl": null,
+    "cls": {
+     "median": 0.0003,
+     "min": 0.0003,
+     "max": 0.0003,
+     "n": 3
+    },
+    "tbt": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "load": {
+     "median": 4023.4,
+     "min": 4013.3,
+     "max": 4026.6,
+     "n": 3
+    },
+    "videoFrame": {
+     "median": 7693.9,
+     "min": 7618.2,
+     "max": 7720.3,
+     "n": 3
+    },
+    "hasVideo": null,
+    "requests": {
+     "median": 51,
+     "min": 51,
+     "max": 51,
+     "n": 3
+    },
+    "blocked": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "htmlKB": {
+     "median": 28.1,
+     "min": 28.1,
+     "max": 28.1,
+     "n": 3
+    },
+    "cssKB": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 3
+    },
+    "jsKB": {
+     "median": 3.7,
+     "min": 3.7,
+     "max": 3.7,
+     "n": 3
+    },
+    "imageKB": {
+     "median": 475.2,
+     "min": 475.2,
+     "max": 475.2,
+     "n": 3
+    },
+    "videoKB": {
+     "median": 284.8,
+     "min": 283.4,
+     "max": 296.6,
+     "n": 3
+    },
+    "fontKB": {
+     "median": 250.8,
+     "min": 250.8,
+     "max": 250.8,
+     "n": 3
+    },
+    "totalKB": {
+     "median": 1042.6,
+     "min": 1041.2,
+     "max": 1054.4,
+     "n": 3
+    }
+   },
+   "videoFrames": [
+    7720,
+    7618,
+    7694
+   ]
+  }
+ ]
+}

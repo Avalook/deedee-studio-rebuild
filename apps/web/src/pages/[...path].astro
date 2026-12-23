@@ -12,6 +12,9 @@ export function getStaticPaths() {
 }
 
 const { route, snapshot } = Astro.props;
+// Search engines and share previews need full addresses (same source as sitemap.xml).
+const origin = (process.env.SITE_URL || '').replace(/\/$/, '');
+const full = (path: string) => (/^https?:/.test(path) ? path : origin + encodeURI(path));
 const image = route.imageId ? snapshot.media[route.imageId]?.url : undefined;
 const body = renderBody(snapshot, route);
 const icon = snapshot.media[snapshot.settings.logoId ?? '']?.url;
@@ -30,17 +33,17 @@ const description = route.description || (paragraph && paragraph.length > 160 ? 
     <title>{route.title}</title>
     {icon && <link rel="icon" href={icon} />}
     <meta name="description" content={description} />
-    <link rel="canonical" href={encodeURI(route.path)} />
+    <link rel="canonical" href={full(route.path)} />
     <meta property="og:description" content={description} />
     {snapshot.release.preview && <meta name="robots" content="noindex" />}
     {!route.alternate.match(/^\/(en\/)?$/) || route.page.kind === 'home' ? (
       <Fragment>
-        <link rel="alternate" hreflang="vi" href={encodeURI(vi)} />
-        <link rel="alternate" hreflang="en" href={encodeURI(en)} />
+        <link rel="alternate" hreflang="vi" href={full(vi)} />
+        <link rel="alternate" hreflang="en" href={full(en)} />
       </Fragment>
     ) : null}
     <meta property="og:title" content={route.title} />
-    {image && <meta property="og:image" content={encodeURI(image)} />}
+    {image && <meta property="og:image" content={full(image)} />}
   </head>
   <body>
     {snapshot.release.preview && (

@@ -20,11 +20,13 @@
 .partners { --logo-h: round(clamp(50px, calc(39.44px + 2.817vw), 80px), 1px); --start: round(clamp(11px, calc(3.662vw - 2.73px), 50px), 1px); position: relative; margin-top: -4px; padding-block: round(clamp(18px, calc(6.38px + 3.0986vw), 51px), 1px) round(clamp(34px, calc(1.31px + 8.52vw), 124px), 1px); background: var(--c-lilac); overflow: hidden; }
 .partners__title { margin: 0 0 round(clamp(11px, calc(2.55px + 2.2535vw), 35px), 1px); color: var(--c-pink); font-family: var(--f-head); font-size: var(--fs-display); font-weight: 700; line-height: 1.2; text-align: center; text-transform: uppercase; }
 .partners__marquee { width: 100%; overflow: hidden; }
-.dd-page .partners__track { display: flex; gap: 30px; width: max-content; margin: 0; padding: 0 30px 0 0; list-style: none; animation: partners-slide 90s linear infinite; }
-.partners__marquee:hover .partners__track, .partners__marquee[data-offscreen] .partners__track { animation-play-state: paused; }
+.dd-page .partners__track { display: flex; gap: 30px; width: max-content; margin: 0; padding: 0 30px 0 0; list-style: none; animation: marquee 90s linear infinite; }
+/* every endless strip: [data-marquee] > track with three equal copies; client.ts sets the pace */
+.dd-page [data-marquee][data-offscreen] > * { animation-play-state: paused; }
+@media (hover: hover) { .dd-page [data-marquee]:hover > * { animation-play-state: paused; } }
 .partners__item { flex: none; display: flex; align-items: center; height: var(--logo-h); }
 .partners__item img { width: round(calc(var(--w) * var(--logo-h) / 80), 1px); height: round(calc(var(--h) * var(--logo-h) / 80), 1px); max-width: none; }
-@keyframes partners-slide { from { transform: translateX(calc(var(--start) - 100% / 3)); } to { transform: translateX(calc(var(--start) - 200% / 3)); } }
+@keyframes marquee { from { transform: translateX(calc(var(--start, 0px) - 100% / 3)); } to { transform: translateX(calc(var(--start, 0px) - 200% / 3)); } }
 @media (prefers-reduced-motion: reduce) { .dd-page .partners__track { animation: none; transform: translateX(calc(var(--start) - 100% / 3)); } }
 
 /* ---------- areas of work ---------- */
@@ -79,9 +81,12 @@
 .aw__title { margin: 0 0 25px; font-family: var(--f-head); font-weight: 700; text-transform: uppercase; }
 .aw__top { display: block; color: var(--c-purple); font-size: var(--fs-section-title); line-height: 1.1; }
 .aw__bottom { display: block; margin-top: 1px; color: var(--c-pink); line-height: 1.1; font-size: var(--fs-display); }
-/* 3 (phone) or 5 laurels fit; the rest scroll by (client.ts) or are reached by scrolling. */
-.dd-page .aw__strip { --seen: 3; --gap: 0px; position: relative; display: flex; gap: var(--gap); margin: 0 0 5px; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
-.aw__item { flex: none; width: calc((100% - var(--gap) * (var(--seen) - 1)) / var(--seen)); }
+/* 3 (phone) or 5 laurels fit; all of them slide by. With reduced motion they stand still and can be scrolled. */
+.dd-page .aw__strip { --seen: 3; --gap: 0px; container-type: inline-size; margin: 0 0 5px; overflow: hidden; }
+.dd-page .aw__track { display: flex; gap: var(--gap); width: max-content; margin: 0; padding: 0 var(--gap) 0 0; list-style: none; animation: marquee 60s linear infinite; }
+.dd-page .aw__track--right { animation-direction: reverse; }
+.aw__item { flex: none; width: calc((100cqw - var(--gap) * (var(--seen) - 1)) / var(--seen)); }
+@media (prefers-reduced-motion: reduce) { .dd-page .aw__strip { overflow-x: auto; } .dd-page .aw__track { animation: none; } }
 .aw__item img { width: 100%; height: auto; aspect-ratio: 116 / 75; object-fit: contain; }
 .aw__wide { display: none; }
 @media (min-width: 750px) {

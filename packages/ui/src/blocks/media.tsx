@@ -29,10 +29,9 @@ const START_HERO =
 /**
  * Muted looping background video: the poster is a real <img> under it (LCP), client.ts sets the source when the
  * video is on screen, pauses it off screen, and leaves the poster for reduced motion / data saver.
+ * No pause button, as on the live site (asked for 23/12/2026).
  */
-export function BgVideo({ ctx, id, posterId, eager, playLabel = 'Play video', pauseLabel = 'Pause video', toggle = true }: {
-  ctx: Ctx; id: string | undefined; posterId?: string; eager?: boolean; playLabel?: string; pauseLabel?: string; toggle?: boolean
-}) {
+export function BgVideo({ ctx, id, posterId, eager }: { ctx: Ctx; id: string | undefined; posterId?: string; eager?: boolean }) {
   const video = media(ctx, id)
   const poster = posterId || video?.posterId
   return (
@@ -41,12 +40,6 @@ export function BgVideo({ ctx, id, posterId, eager, playLabel = 'Play video', pa
       {video ? <video className="dd-bg" muted loop playsInline preload="none" data-src={encodeURI(video.url)} aria-hidden="true" tabIndex={-1} /> : null}
       {/* The hero video would otherwise queue behind every image: claim its connection while the page is parsed. */}
       {video && eager ? <script dangerouslySetInnerHTML={{ __html: START_HERO }} /> : null}
-      {video && toggle ? (
-        <button className="dd-video-toggle" type="button" hidden data-video-toggle data-play-label={playLabel} data-pause-label={pauseLabel} aria-label={pauseLabel}>
-          <svg className="dd-icon-pause" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 4.5h4v15H6zm8 0h4v15h-4z" fill="currentColor" /></svg>
-          <svg className="dd-icon-play" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor" /></svg>
-        </button>
-      ) : null}
     </>
   )
 }
