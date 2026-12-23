@@ -36,4 +36,5 @@ Chưa chạy trên máy chủ nào. Chưa build thử image Docker. Không đụ
 
 - CI trên GitHub chưa chạy được (tài khoản báo lỗi thanh toán). Chưa có triển khai tự động.
 - Chưa có sao lưu tự động và giám sát.
+- Link xem trước dùng một mã chung, không tự đổi: ai đã có link vẫn xem được. Đổi mã bằng cách xoá tệp `preview-token` trong volume `var`.
 - 128 địa chỉ cũ chưa có trang: thẻ và chuyên mục blog, tuyển dụng, chính sách riêng tư, vài trang cũ lẻ.

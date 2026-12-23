@@ -48,6 +48,8 @@ export default buildConfig({
     fallback: true,
   },
   editor: lexicalEditor(),
+  // Nothing uses GraphQL; off, it cannot be a second door (first-user registration, listings).
+  graphQL: { disable: true },
   // Browsers share cookies between ports of localhost: without a prefix, logging into one
   // instance logs you out of the other.
   cookiePrefix: process.env.COOKIE_PREFIX || 'payload-m11',

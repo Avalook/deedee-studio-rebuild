@@ -53,7 +53,7 @@ function previewAllowed(req, url, res) {
     url.searchParams.delete('token')
     // Redirect so the token does not stay in the address bar or history.
     res.writeHead(302, {
-      'Set-Cookie': `dd_preview=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`,
+      'Set-Cookie': `dd_preview=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${process.env.SITE_URL?.startsWith('https://') ? '; Secure' : ''}`,
       Location: url.pathname.replace(/^\/+/, '/') + url.search,
       'Cache-Control': 'no-store',
     })

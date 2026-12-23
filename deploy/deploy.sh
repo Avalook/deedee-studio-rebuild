@@ -12,20 +12,28 @@ previous=$(cat deploy/.current 2>/dev/null || true)
 
 cd deploy
 RELEASE_TAG=$new docker compose build cms
-RELEASE_TAG=$new docker compose up -d
 
-for _ in $(seq 1 60); do
-  if docker compose exec -T cms node -e "fetch('http://127.0.0.1:3000/api/users/init').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"; then
-    echo "$new" >.current
-    echo "Đã chạy bản $new"
-    exit 0
-  fi
-  sleep 3
-done
+answers() {
+  for _ in $(seq 1 60); do
+    docker compose exec -T cms node -e "fetch('http://127.0.0.1:3000/api/users/init').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && return 0
+    sleep 3
+  done
+  return 1
+}
 
-echo "Bản $new không trả lời." >&2
+# The proxy is recreated too: its configuration file is mounted, so `up` alone would keep the old rules.
+if RELEASE_TAG=$new docker compose up -d && RELEASE_TAG=$new docker compose up -d --force-recreate --no-deps proxy && answers; then
+  echo "$new" >.current
+  docker tag "deedee-staging:$new" deedee-staging:latest
+  echo "Đã chạy bản $new"
+  exit 0
+fi
+
+echo "Bản $new không chạy được." >&2
 if [ -n "$previous" ]; then
-  RELEASE_TAG=$previous docker compose up -d
+  # The old image with the compose and proxy files it was written for.
+  git checkout --quiet "$previous"
+  RELEASE_TAG=$previous docker compose up -d --force-recreate
   echo "Đã quay lại bản $previous" >&2
 fi
 exit 1

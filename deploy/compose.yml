@@ -39,7 +39,8 @@ services:
       - db:/var/lib/postgresql/data
       - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
     healthcheck:
-      test: ['CMD', 'pg_isready', '-U', 'poc', '-d', 'deedee']
+      # Over TCP: the temporary server of the first start listens on the socket only.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'poc', '-d', 'deedee']
       interval: 5s
       retries: 30
 
@@ -49,7 +50,8 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     working_dir: /app/apps/cms
-    command: sh -c "pnpm payload migrate && pnpm exec next start -p 3000"
+    # A lock left by a killed container would block every later publish (only one cms runs).
+    command: sh -c "rm -f /app/var/publish.lock && pnpm payload migrate && pnpm exec next start -p 3000"
 
   static:
     <<: *app

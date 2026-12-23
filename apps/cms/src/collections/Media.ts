@@ -20,8 +20,8 @@ export const Media: CollectionConfig = {
   // Without this the media list (and the picker in the studio) searches by id only.
   admin: { useAsTitle: 'filename', listSearchableFields: ['filename', 'alt'], defaultColumns: ['filename', 'alt', 'kind'] },
   access: {
-    // Local proof of concept: files are public on the CMS origin so the editor canvas can show them.
-    read: () => true,
+    // Files stay readable by name so the editor canvas can show them; on a server the list needs a login.
+    read: ({ req }) => Boolean(req.user) || !process.env.PUBLIC_CMS_URL || Boolean(req.pathname?.includes('/file/')),
     create: anyRole,
     // A media record has no draft: whatever changes here ships with the next release, so it needs publish rights.
     update: ({ req }) => canPublish(req.user),

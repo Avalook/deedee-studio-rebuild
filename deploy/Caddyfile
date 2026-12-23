@@ -26,6 +26,10 @@ Disallow: /
 
 # The admin app has its own accounts and login lockout.
 {$ADMIN_HOST} {
-	import private
-	reverse_proxy cms:3000
+	route {
+		import private
+		# A server with an empty database would let the first visitor make themselves administrator.
+		respond /api/users/first-register* 403
+		reverse_proxy cms:3000
+	}
 }
