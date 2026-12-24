@@ -29,7 +29,8 @@ test('mạng đứt giữa lúc đang gửi: web cũ còn nguyên, gửi lại t
   server.state.limit = 20 * 1024 * 1024
   const cut = await c.job('publish')
   assert.equal(cut.status, 'failed')
-  assert.equal(server.state.cut, 1)
+  // Git may connect once more by itself before it gives up; that depends on when it notices.
+  assert.ok(server.state.cut >= 1, 'phải đứt giữa chừng')
   assert.match(cut.error, /Không kết nối được/)
   assert.equal(online(w, 'index.html'), null)
   server.state.limit = Infinity
