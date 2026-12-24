@@ -1,0 +1,7 @@
+{
+  "contentRemote": "https://github.com/Avalook/deedee-studio-content.git",
+  "pagesRemote": "https://github.com/Avalook/deedee-studio-rebuild.git",
+  "pagesBranch": "gh-pages",
+  "siteUrl": "https://avalook.github.io/deedee-studio-rebuild",
+  "searchable": false
+}

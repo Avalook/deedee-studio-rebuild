@@ -1,0 +1,186 @@
+// The real app with its window, clicked through like a person would. Pretend GitHub, own data folder.
+//   DD_TEST_APP     a packaged app to test instead of the sources, e.g. ".../DeeDee Studio.app"
+//   DD_TEST_SHOTS   a folder for screenshots
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+import { _electron } from 'playwright'
+
+import { online, onlineId, sh, sleep, world } from './helpers.mjs'
+
+const w = world()
+const desktop = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const packed = process.env.DD_TEST_APP
+const shots = process.env.DD_TEST_SHOTS
+const title = `Trang app ${Date.now().toString(36)}`
+let app
+let page
+const problems = []
+
+const shot = async (name) => {
+  if (!shots) return
+  mkdirSync(shots, { recursive: true })
+  await page.screenshot({ path: path.join(shots, `${name}.png`) })
+}
+/** Opens the app and waits for the admin. */
+async function open(name, config = w.config) {
+  const data = path.join(w.dir, name)
+  mkdirSync(data, { recursive: true })
+  const file = path.join(w.dir, `${name}.json`)
+  writeFileSync(file, JSON.stringify(config))
+  const env = { ...process.env, DD_APP_DATA: data, DD_APP_CONFIG: file }
+  delete env.ELECTRON_RUN_AS_NODE
+  app = await _electron.launch(packed ? { executablePath: path.join(packed, 'Contents/MacOS/DeeDee Studio'), args: [], env } : { args: [desktop], env, executablePath: path.join(desktop, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron') })
+  for (const stream of [app.process().stdout, app.process().stderr]) stream.on('data', (d) => process.stdout.write(`   [app] ${d}`))
+  // Boxes of the system cannot be clicked from here: remember what they said and answer with the prepared choice.
+  await app.evaluate(({ dialog }) => {
+    globalThis.said = []
+    globalThis.answer = 0
+    const reply = (args) => {
+      const options = args.at(-1)
+      globalThis.said.push(options.message)
+      return globalThis.answer
+    }
+    dialog.showMessageBox = async (...args) => ({ response: reply(args) })
+    dialog.showMessageBoxSync = (...args) => reply(args)
+    dialog.showErrorBox = (head, text) => globalThis.said.push(`${head}: ${text}`)
+  })
+  page = await app.firstWindow()
+  page.on('pageerror', (e) => problems.push(e.message))
+  await page.context().addInitScript(() => {
+    window.confirm = () => true
+  })
+}
+const said = () => app.evaluate(() => globalThis.said)
+const answer = (n) => app.evaluate((_e, value) => (globalThis.answer = value), n)
+async function quit() {
+  const ended = new Promise((done) => app.process().once('exit', done))
+  await app.evaluate(({ app: a }) => a.quit()).catch(() => {})
+  await Promise.race([ended, sleep(60_000).then(() => Promise.reject(new Error('app không thoát')))])
+}
+
+before(async () => {
+  await open('may-1')
+})
+after(async () => {
+  // Normally it has ended by now; this is for a test that failed halfway.
+  try {
+    app.process().kill('SIGKILL')
+    await sleep(500)
+  } catch {
+    /* already gone */
+  }
+  w.end()
+})
+
+test('mở app: tự tải nội dung, tự đăng nhập, vào thẳng trang quản trị', async () => {
+  await page.getByRole('heading', { name: 'DeeDee Studio' }).waitFor()
+  await shot('1-dang-mo')
+  await page.getByRole('heading', { name: 'Đăng website' }).waitFor({ timeout: 90_000 })
+  await page.getByRole('link', { name: 'Trang chủ' }).first().waitFor()
+  await shot('2-quan-tri')
+  const text = await page.locator('body').innerText()
+  assert.ok(!text.includes('Khách liên hệ'))
+  assert.ok(!text.includes('Người dùng'))
+  assert.equal(await page.evaluate(() => typeof window.deedee), 'undefined')
+  assert.equal(await page.evaluate(() => typeof window.require), 'undefined')
+})
+
+test('tạo trang mới: hỏi tên, mở bảng dựng trang, thêm chữ, lưu và duyệt', async () => {
+  await page.getByRole('button', { name: 'Tạo trang mới' }).click()
+  await page.getByRole('textbox', { name: 'Tên trang mới' }).fill(title)
+  await shot('3-hoi-ten')
+  await page.getByRole('button', { name: 'Đồng ý' }).click()
+  await page.waitForURL(/\/admin\/studio\//, { timeout: 30_000 })
+  await page.getByRole('button', { name: 'Lưu nháp' }).waitFor({ timeout: 30_000 })
+  await page.frameLocator('iframe.gjs-frame').locator('body').waitFor()
+  await page.waitForFunction(() => document.querySelectorAll('.gjs-block').length > 10)
+  await page.locator('.gjs-block').first().click()
+  await sleep(800)
+  await shot('4-dung-trang')
+  await page.getByRole('button', { name: 'Lưu & duyệt đăng' }).click()
+  await page.getByText(/Đã (lưu|duyệt)/).first().waitFor({ timeout: 20_000 })
+})
+
+test('đăng website bằng nút, thấy báo đã gửi', async () => {
+  await page.evaluate(() => window.location.assign('/admin'))
+  await page.getByRole('heading', { name: 'Đăng website' }).waitFor()
+  await page.getByRole('button', { name: /^Đăng website/ }).click()
+  await page.getByText('Đang chuẩn bị và gửi lên mạng…').waitFor()
+  await page.getByText('Đã gửi lên mạng.').waitFor({ timeout: 60_000 })
+  await shot('5-da-dang')
+  const slug = title.toLowerCase().replaceAll(' ', '-')
+  assert.ok(online(w, `${slug}/index.html`), 'trang mới có trên web')
+  assert.ok(onlineId(w))
+})
+
+test('mã JavaScript lạ trong trang không ra được khỏi cửa sổ', async () => {
+  const before = app.windows().length
+  await app.evaluate(({ shell }) => {
+    globalThis.outside = []
+    shell.openExternal = async (url) => void globalThis.outside.push(url)
+  })
+  await page.evaluate(() => {
+    window.open('https://example.com/a')
+    window.open('file:///etc/passwd')
+    window.location.href = 'https://example.com/b'
+  })
+  await sleep(800)
+  assert.ok(page.url().includes('/admin'))
+  assert.equal(app.windows().length, before)
+  assert.deepEqual(await app.evaluate(() => globalThis.outside), ['https://example.com/a', 'https://example.com/b'])
+})
+
+test('đăng xuất hay hết phiên: app tự vào lại', async () => {
+  await page.evaluate(() => fetch('/api/users/logout', { method: 'POST' }))
+  await page.goto(`${new URL(page.url()).origin}/admin/collections/posts`).catch(() => {})
+  await page.getByRole('heading', { name: 'Đăng website' }).waitFor({ timeout: 15_000 }).catch((e) => Promise.reject(new Error(`đang ở ${page.url()}\n${e.message}`)))
+})
+
+test('một phần của app chết: tự mở lại', async () => {
+  const data = path.join(w.dir, 'may-1')
+  const { cms } = JSON.parse(sh('cat', path.join(data, 'ports.json')))
+  process.kill(Number(sh('lsof', '-nPt', `-iTCP:${cms}`, '-sTCP:LISTEN')), 'SIGKILL')
+  await page.getByText(/Đang (mở|chuẩn bị|xem)/).first().waitFor({ timeout: 15_000 })
+  await page.getByRole('heading', { name: 'Đăng website' }).waitFor({ timeout: 40_000 })
+})
+
+test('thoát: cất nội dung, không để lại chương trình chạy ngầm', async () => {
+  const data = path.join(w.dir, 'may-1')
+  const head = () => sh('git', '-C', path.join(w.dir, 'content.git'), 'rev-parse', 'main')
+  const before = head()
+  await page.evaluate(async (name) => {
+    const list = await fetch('/api/posts?limit=1&locale=vi&depth=0').then((r) => r.json())
+    await fetch(`/api/posts/${list.docs[0].id}?locale=vi`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: name }) })
+  }, `${title} khi thoát`)
+  await quit()
+  assert.notEqual(head(), before)
+  assert.ok(sh('git', '-C', path.join(w.dir, 'content.git'), 'show', 'main:data/_posts_v_locales.jsonl').includes(`${title} khi thoát`), 'bản nháp vừa viết phải nằm trong kho')
+  await sleep(500)
+  assert.equal(sh('sh', '-c', `ps ax -o command | grep -F "${data}" | grep -v grep || true`), '')
+})
+
+test('mở lại khi mất mạng: báo rồi vẫn làm việc được, thoát được', async () => {
+  await open('may-1', { ...w.config, contentRemote: 'https://127.0.0.1:9/c.git', pagesRemote: 'https://127.0.0.1:9/p.git' })
+  const started = Date.now()
+  await page.getByRole('heading', { name: 'Đăng website' }).waitFor({ timeout: 40_000 })
+  console.log(`   mở lại sau ${Date.now() - started} ms`)
+  assert.ok((await said()).some((s) => /không có mạng/.test(s)))
+  await quit()
+})
+
+test('chưa có mã kích hoạt: hỏi mã, mã sai thì nói rõ', async () => {
+  await open('may-3', { ...w.config, contentRemote: 'https://github.com/deedee-khong-co-that/x.git', pagesRemote: 'https://github.com/deedee-khong-co-that/y.git' })
+  await page.getByRole('heading', { name: 'Nhập mã kích hoạt' }).waitFor()
+  await page.getByLabel('Mã kích hoạt').fill('abc')
+  await page.getByRole('button', { name: 'Bắt đầu' }).click()
+  await page.getByText('Mã này không đúng dạng').waitFor()
+  await shot('6-ma-kich-hoat')
+  await answer(0)
+  await quit()
+})
+
+test('không có lỗi JavaScript nào trong lúc dùng', () => assert.deepEqual(problems, []))

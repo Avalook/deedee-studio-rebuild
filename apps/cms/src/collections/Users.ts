@@ -1,6 +1,7 @@
 import { APIError, type Access, type CollectionConfig, type FieldAccess } from 'payload'
 
 import { isAdmin, loggedIn } from '../access'
+import { DESKTOP } from '../desktop'
 
 const selfOrAdmin: Access = ({ req }) => {
   if (!req.user) return false
@@ -12,8 +13,10 @@ const adminField: FieldAccess = ({ req }) => (req.user as { role?: string })?.ro
 export const Users: CollectionConfig = {
   slug: 'users',
   labels: { singular: 'Người dùng', plural: 'Người dùng' },
-  admin: { useAsTitle: 'email' },
+  admin: { useAsTitle: 'email', hidden: () => DESKTOP },
   auth: {
+    // The app signs in by itself; a session that ends halfway through a page would only get in the way.
+    ...(DESKTOP ? { tokenExpiration: 30 * 24 * 3600 } : {}),
     maxLoginAttempts: 10,
     lockTime: 10 * 60 * 1000,
     // Over HTTPS the login cookie must never travel in clear text.

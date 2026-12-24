@@ -4,7 +4,9 @@ import { existsSync } from 'fs'
 import { mkdir, readFile, rm, writeFile } from 'fs/promises'
 import path from 'path'
 import type { Payload } from 'payload'
+import { pathToFileURL } from 'url'
 
+import { DESKTOP } from '../desktop'
 import { REPO_ROOT, VAR_DIR } from '../paths'
 import { buildSnapshot } from './snapshot'
 
@@ -29,9 +31,12 @@ export async function previewToken(): Promise<string> {
 function runCli(args: string[]): Promise<{ ok: boolean; error?: string; pages?: number; log: string }> {
   return new Promise((resolve) => {
     let log = ''
+    const services = path.join(/*turbopackIgnore: true*/ REPO_ROOT, 'services')
+    // In the app a publish must not go on by itself after the app is gone.
+    const lifeline = DESKTOP ? ['--import', pathToFileURL(path.join(services, 'desktop-child.mjs')).href] : []
     const child = spawn(
       process.execPath,
-      [path.join(/*turbopackIgnore: true*/ REPO_ROOT, 'services/publisher/cli.mjs'), ...args],
+      [...lifeline, path.join(services, 'publisher/cli.mjs'), ...args],
       { cwd: REPO_ROOT, env: { ...process.env, DD_ROOT: REPO_ROOT, NODE_OPTIONS: '' } },
     )
     child.stdout.on('data', (d) => (log += d))

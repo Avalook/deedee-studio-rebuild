@@ -1,10 +1,10 @@
 # Website DeeDee Animation Studio, bản mới
 
-Web công khai tĩnh, trang quản trị có trình kéo thả, form liên hệ. Chạy trọn trong Docker. **Chưa thay deedeestudio.net.**
+Web công khai tĩnh, trang quản trị có trình kéo thả, form liên hệ. Chạy bằng app trên Mac hoặc trọn trong Docker. **Chưa thay deedeestudio.net.**
 
 | Bạn là | Đọc |
 |---|---|
-| Người sửa web | [Hướng dẫn sử dụng](docs/HUONG-DAN-SU-DUNG.md) |
+| Người sửa web | [App DeeDee Studio](docs/APP.md), [Hướng dẫn sử dụng](docs/HUONG-DAN-SU-DUNG.md) |
 | Người nhận bàn giao, người quyết định thay web cũ | [Chuyển giao](docs/CHUYEN-GIAO.md) |
 | Người cài máy chủ | [deploy/README.md](deploy/README.md) |
 | Lập trình viên | [Kiến trúc](docs/ARCHITECTURE.md), [Mô hình dữ liệu](docs/DATA-MODEL.md) |

@@ -5,6 +5,8 @@ import type { Locale, PageKind, RenderContext, Snapshot } from '@dd/ui/types'
 import { createUsePuck, Puck, type Data } from '@puckeditor/core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { askText } from '../../../../components/askText'
+
 type Props = {
   page: { id: string; kind: PageKind; title: string; updatedAt: string; status: string; layout: Data }
   snapshot: Snapshot
@@ -229,7 +231,7 @@ function Toolbar({ shared }: { shared: Shared }) {
 
   const saveTemplate = (scope: 'section' | 'page') =>
     act(async () => {
-      const name = prompt(scope === 'section' ? 'Tên mẫu cho khối đang chọn:' : 'Tên mẫu cho cả trang:')
+      const name = await askText(scope === 'section' ? 'Tên mẫu cho khối đang chọn:' : 'Tên mẫu cho cả trang:')
       if (!name?.trim()) return
       await api('/api/templates', {
         method: 'POST',
@@ -254,7 +256,7 @@ function Toolbar({ shared }: { shared: Shared }) {
 
   const newPage = () =>
     act(async () => {
-      const title = prompt('Tiêu đề trang mới:')
+      const title = await askText('Tiêu đề trang mới:')
       if (!title?.trim()) return
       const suggested = title
         .normalize('NFD')
@@ -263,7 +265,7 @@ function Toolbar({ shared }: { shared: Shared }) {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '')
-      const slug = prompt('Đường dẫn (slug):', suggested)
+      const slug = await askText('Đường dẫn (slug):', suggested)
       if (!slug?.trim()) return
       goto((await api('/api/pages/editor-new', { method: 'POST', body: { title, slug } })).id)
     })

@@ -3,56 +3,30 @@
 //   node cli.mjs rollback --id <releaseId>
 // The last stdout line is a JSON result.
 import { spawn } from 'node:child_process'
-import { constants } from 'node:fs'
+import { existsSync } from 'node:fs'
 import {
-  copyFile,
   cp,
-  mkdir,
-  open,
   readFile,
   readdir,
   rename,
   rm,
   stat,
   symlink,
-  unlink,
   writeFile,
 } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
+import { cloneFiles } from './clone.mjs'
+import { lock, unlock } from './lock.mjs'
 import { expectedRoutes, validateSite } from './validate.mjs'
 
 const ROOT = process.env.DD_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const VAR = process.env.DD_VAR || path.join(ROOT, 'var')
 const MEDIA = path.join(VAR, 'media')
-const LOCK = path.join(VAR, 'publish.lock')
 const BUILD_TIMEOUT_MS = 10 * 60 * 1000
-
-async function lock() {
-  await mkdir(VAR, { recursive: true })
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const handle = await open(LOCK, 'wx')
-      await handle.writeFile(String(process.pid))
-      await handle.close()
-      return
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error
-      const pid = Number(await readFile(LOCK, 'utf8').catch(() => 0))
-      let alive = false
-      try {
-        if (pid > 0) alive = process.kill(pid, 0)
-      } catch {
-        alive = false
-      }
-      if (alive) throw new Error(`Đang có một lượt đăng khác (pid ${pid}).`)
-      await unlink(LOCK).catch(() => {})
-    }
-  }
-  throw new Error('Không lấy được khoá đăng bài.')
-}
 
 /** rename() over an existing symlink is atomic: readers see the old site or the new one. */
 async function point(link, target) {
@@ -64,10 +38,16 @@ async function point(link, target) {
 
 function astroBuild(snapshot, outDir) {
   return new Promise((resolve, reject) => {
-    const child = spawn('pnpm', ['--filter', '@dd/web', 'build'], {
-      cwd: ROOT,
+    // Astro itself, not through pnpm: the app has no pnpm.
+    const web = path.join(ROOT, 'apps/web')
+    const astro = path.dirname(createRequire(path.join(web, 'package.json')).resolve('astro/package.json'))
+    const child = spawn(process.execPath, [path.join(astro, 'bin/astro.mjs'), 'build'], {
+      cwd: web,
       env: {
         ...process.env,
+        // Building needs no way into GitHub or the database.
+        DD_GIT_TOKEN: undefined,
+        DATABASE_URL: undefined,
         PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH}`,
         NODE_ENV: 'production',
         SNAPSHOT: snapshot,
@@ -80,16 +60,30 @@ function astroBuild(snapshot, outDir) {
     let tail = ''
     const collect = (d) => {
       process.stdout.write(d)
-      tail = (tail + d).slice(-2000)
+      tail = (tail + d).slice(-30_000)
     }
     child.stdout.on('data', collect)
     child.stderr.on('data', collect)
-    const timer = setTimeout(() => process.kill(-child.pid, 'SIGKILL'), BUILD_TIMEOUT_MS)
+    const stop = () => {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {
+        /* already gone */
+      }
+    }
+    const timer = setTimeout(stop, BUILD_TIMEOUT_MS)
+    // The build runs in a group of its own, so it has to be taken along when this process ends early.
+    process.once('exit', stop)
     child.on('error', reject)
     child.on('close', (code) => {
       clearTimeout(timer)
+      process.off('exit', stop)
       if (code === 0) resolve()
-      else reject(new Error(`Astro build lỗi (mã ${code}):\n${tail}`))
+      else {
+        // The reason comes before a long list of places in the code.
+        const reason = /ENOSPC[^\n]*|\[ERROR\][^\n]*/.exec(tail)?.[0] ?? ''
+        reject(new Error(`Astro build lỗi (mã ${code}): ${reason}\n${tail.slice(-2000)}`))
+      }
     })
   })
 }
@@ -101,18 +95,38 @@ async function copyMedia(snapshot, outDir) {
     for (const variant of media.variants ?? []) urls.add(variant.url)
   }
   const missing = []
+  const pairs = []
   for (const url of urls) {
-    if (!url.startsWith('/media/') || url.includes('..')) {
-      missing.push(url)
-      continue
-    }
     const relative = url.slice('/media/'.length)
-    const to = path.join(outDir, 'media', relative)
-    await mkdir(path.dirname(to), { recursive: true })
-    // Clone where the file system can (APFS), so releases do not multiply disk use.
-    await copyFile(path.join(MEDIA, relative), to, constants.COPYFILE_FICLONE).catch(() => missing.push(url))
+    const from = path.join(MEDIA, relative)
+    if (!url.startsWith('/media/') || url.includes('..') || !existsSync(from)) missing.push(url)
+    else pairs.push([from, path.join(outDir, 'media', relative)])
   }
   if (missing.length) throw new Error(`Thiếu tệp media: ${missing.slice(0, 10).join(', ')}`)
+  await cloneFiles(pairs)
+}
+
+/**
+ * In the app the public site lives on GitHub Pages. First the content is saved, which also finds out whether another
+ * machine has newer work; then the site goes out in one commit. Any failure leaves the public site as it was.
+ */
+async function goOnline(id, site) {
+  const { DD_CONTENT_DIR, DD_CONTENT_REMOTE, DD_PAGES_REMOTE, DD_PAGES_BRANCH, DD_PAGES_SKIP, DD_PAGES_PUBLIC, DATABASE_URL, SITE_URL } = process.env
+  // Loaded only here: a server publishes by switching a link and needs neither.
+  if (DD_CONTENT_REMOTE) {
+    const { ContentStore } = await import('./content.mjs')
+    const store = new ContentStore({ dir: DD_CONTENT_DIR, databaseUrl: DATABASE_URL, remote: DD_CONTENT_REMOTE })
+    await store.prepare()
+    await store.save(`Đăng website ${id}`)
+    console.log('Đã cất nội dung.')
+  }
+  if (!DD_PAGES_REMOTE) return
+  const { makePagesCopy, pushFolder } = await import('./pages.mjs')
+  const folder = path.join(VAR, 'pages-copy')
+  const { pages, bytes } = await makePagesCopy({ from: site, to: folder, url: SITE_URL, id, hidden: DD_PAGES_PUBLIC !== '1', skip: DD_PAGES_SKIP?.split(',').filter(Boolean) })
+  const { changed } = await pushFolder({ folder, store: path.join(VAR, 'pages.git'), remote: DD_PAGES_REMOTE, branch: DD_PAGES_BRANCH || 'gh-pages', message: `Website ${id}` })
+  await rm(folder, { recursive: true, force: true })
+  console.log(`Đã gửi lên mạng: ${pages} trang, ${Math.round(bytes / 1024 / 1024)} MB${changed ? '' : ' (không có gì mới)'}.`)
 }
 
 async function build(mode, id) {
@@ -149,6 +163,7 @@ async function build(mode, id) {
     throw new Error(`Kiểm tra bản build thất bại (${problems.length} lỗi):\n${problems.slice(0, 20).join('\n')}`)
   }
 
+  if (mode === 'publish') await goOnline(id, site)
   await writeFile(path.join(dir, 'ok'), new Date().toISOString())
   await point(path.join(VAR, mode === 'preview' ? 'preview' : 'current'), site)
 
@@ -183,6 +198,7 @@ async function rollback(id) {
   const routes = expectedRoutes(snapshot)
   const problems = await validateSite(path.join(dir, 'site'), routes)
   if (problems.length) throw new Error(`Bản cũ không còn nguyên vẹn:\n${problems.slice(0, 10).join('\n')}`)
+  await goOnline(id, path.join(dir, 'site'))
   await point(path.join(VAR, 'current'), path.join(dir, 'site'))
   return { pages: routes.length }
 }
@@ -195,13 +211,21 @@ try {
   if (!values.id || !['publish', 'preview', 'rollback'].includes(command)) {
     throw new Error('Dùng: cli.mjs publish|preview|rollback --id <id>')
   }
-  await lock()
+  await lock(VAR, process.env.DD_DESKTOP === '1' ? 120_000 : 0)
   locked = true
   result = { ok: true, ...(command === 'rollback' ? await rollback(values.id) : await build(command, values.id)) }
 } catch (error) {
-  result = { ok: false, error: error.message }
+  const full = /ENOSPC|No space left on device/i.test(error.message)
+  if (full) console.log(error.message)
+  result = { ok: false, error: full ? 'Ổ đĩa đã đầy. Xoá bớt tệp trên máy rồi đăng lại.' : error.message }
   process.exitCode = 1
+  // A failed build is of no use to anyone; its snapshot stays for finding out why.
+  if (locked && command !== 'rollback') {
+    await rm(path.join(VAR, command === 'preview' ? 'preview-builds' : 'releases', values.id, 'site'), { recursive: true, force: true }).catch(() => {})
+    await rm(path.join(ROOT, 'apps/web', `.out-${values.id}`), { recursive: true, force: true }).catch(() => {})
+    await rm(path.join(VAR, 'pages-copy'), { recursive: true, force: true }).catch(() => {})
+  }
 } finally {
-  if (locked) await unlink(LOCK).catch(() => {})
+  if (locked) await unlock(VAR)
 }
 console.log(`\n${JSON.stringify(result)}`)

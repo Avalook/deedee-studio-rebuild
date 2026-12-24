@@ -1,6 +1,8 @@
 'use client'
 
 import { Button } from '@payloadcms/ui'
+
+import { askText } from './askText'
 import { useCallback, useEffect, useState } from 'react'
 
 type Release = {
@@ -16,6 +18,10 @@ type Release = {
 type PageRow = { id: string; kind: string; title?: string; slug?: string; _status?: string }
 type Status = {
   busy: string | null
+  /** Running inside the DeeDee Studio app. */
+  desktop?: boolean
+  /** Do visitors already get the newest release? null when there is no way to tell. */
+  online?: boolean | null
   canPublish: boolean
   previewUrl: string
   siteUrl: string
@@ -71,6 +77,7 @@ export function PublishPanel() {
     const timer = setInterval(load, data?.busy ? 1000 : 15000)
     return () => clearInterval(timer)
   }, [load, data?.busy])
+  const live = data?.releases.find((r) => r.status === 'live')
 
   const post = async (path: string, body: object = {}) => {
     setMessage('')
@@ -90,7 +97,7 @@ export function PublishPanel() {
 
   /** A new page built by drag and drop, opened straight in the studio. */
   const newPage = async () => {
-    const title = window.prompt('Tên trang mới')?.trim()
+    const title = await askText('Tên trang mới')
     if (!title) return
     const slug = title
       .normalize('NFD')
@@ -114,7 +121,7 @@ export function PublishPanel() {
     <section style={{ marginBottom: 32 }}>
       <h2>Sửa nội dung</h2>
       <p style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 24px' }}>
-        {SECTIONS.map(([href, label]) => (
+        {SECTIONS.filter(([href]) => data && !(data.desktop && href === 'lien-he')).map(([href, label]) => (
           <a key={href} href={`/admin/${href}`}>{label}</a>
         ))}
       </p>
@@ -155,8 +162,12 @@ export function PublishPanel() {
             </a>
           </>
         )}
-        {busy && <b role="status">Đang build…</b>}
+        {busy && <b role="status">{data?.desktop ? 'Đang chuẩn bị và gửi lên mạng…' : 'Đang build…'}</b>}
       </div>
+      {!busy && live && data?.online === true && <p role="status">✓ Khách đang xem bản mới nhất.</p>}
+      {!busy && live && data?.online === false && (
+        <p role="status">Đã gửi lên mạng. Khách sẽ thấy bản mới sau vài phút, trang này tự báo khi xong.</p>
+      )}
       {message && (
         <p role="alert" style={{ color: 'var(--theme-error-500)' }}>
           {message}

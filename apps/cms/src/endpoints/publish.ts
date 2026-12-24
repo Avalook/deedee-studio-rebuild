@@ -3,6 +3,7 @@ import path from 'path'
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 
 import { canPublish } from '../access'
+import { DESKTOP, isOnline } from '../desktop'
 import { VAR_DIR } from '../paths'
 import { busyId, previewToken, startJob, type Action } from '../lib/publisher'
 import { buildSnapshot } from '../lib/snapshot'
@@ -69,12 +70,18 @@ export const publishEndpoints: Endpoint[] = [
       await req.payload.update({
         collection: 'releases',
         where: { and: [{ status: { equals: 'building' } }, { id: { not_equals: busy ?? '' } }] },
-        data: { status: 'failed', error: 'CMS đã khởi động lại khi đang build.' },
+        data: {
+          status: 'failed',
+          error: DESKTOP ? 'Ứng dụng đã tắt giữa chừng. Bấm "Đăng website" lại cho chắc.' : 'CMS đã khởi động lại khi đang build.',
+        },
       })
       const { docs } = await req.payload.find({ collection: 'releases', sort: '-createdAt', limit: 15, depth: 0 })
       const token = await previewToken()
+      const live = docs.find((r: any) => r.status === 'live')
       return Response.json({
         busy,
+        desktop: DESKTOP,
+        online: live ? await isOnline(String(live.id)) : null,
         canPublish: canPublish(req.user),
         // On a server these are public addresses; locally they are ports on this machine.
         previewUrl: `${process.env.PREVIEW_URL || `http://localhost:${process.env.PREVIEW_PORT || 4501}`}/?token=${token}`,

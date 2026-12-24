@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@dd/ui'],
   // The test instance keeps its own build, so rebuilding the trial instances does not pull files from under it.
   distDir: process.env.NEXT_DIST_DIR || '.next',
+  // The app (desktop/) ships only the files the admin really uses.
+  ...(process.env.DD_STANDALONE ? { output: 'standalone' as const } : {}),
   outputFileTracingRoot: root,
   // @dd/ui lives outside apps/cms in the workspace.
   turbopack: { root },

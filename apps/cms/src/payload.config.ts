@@ -6,6 +6,8 @@ import { buildConfig } from 'payload'
 import { fileURLToPath } from 'url'
 import sharp from 'sharp'
 
+import { DESKTOP, ensureAppUser } from './desktop'
+import { migrations } from './migrations'
 import { Users } from './collections/Users'
 import { Media } from './collections/Media'
 import { Partners, Posts, Projects, Testimonials } from './collections/content'
@@ -66,8 +68,12 @@ export default buildConfig({
     migrationDir: path.resolve(dirname, 'migrations'),
     // Schema changes only through migrations, in development as well.
     push: false,
+    // The app has nobody to run "payload migrate": it brings its database up to date when it starts.
+    ...(DESKTOP ? { prodMigrations: migrations } : {}),
   }),
-  upload: { limits: { fileSize: 200 * 1024 * 1024 } },
+  onInit: ensureAppUser,
+  // GitHub, where the app keeps files, refuses anything over 100 MB.
+  upload: { limits: { fileSize: (DESKTOP ? 95 : 200) * 1024 * 1024 } },
   sharp,
   plugins: [],
 })

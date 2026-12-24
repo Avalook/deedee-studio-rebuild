@@ -9,6 +9,7 @@ import type { Component, Editor } from 'grapesjs'
 import 'grapesjs/dist/css/grapes.min.css'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
+import { askText } from '../askText'
 import { siteLinks, unknownLinks } from './links'
 import { DEVICES, SECTORS, setup } from './setup'
 import { bakeEnglish, collectRows, type Row } from './translations'
@@ -420,7 +421,7 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
     const wrapper = editor.getWrapper()!
     const selected = editor.getSelected()
     const whole = !selected || selected === wrapper
-    const name = window.prompt(whole ? 'Đặt tên mẫu cho CẢ TRANG' : `Đặt tên mẫu cho phần đang chọn (${selected!.getName()})`)?.trim()
+    const name = await askText(whole ? 'Đặt tên mẫu cho CẢ TRANG' : `Đặt tên mẫu cho phần đang chọn (${selected!.getName()})`)
     if (!name) return
     const html = whole ? editor.getHtml().replace(/^<body[^>]*>|<\/body>$/g, '') : selected!.toHTML()
     const css = (whole ? editor.getCss({ avoidProtected: true }) : editor.getCss({ component: selected, avoidProtected: true } as any)) ?? ''
