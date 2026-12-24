@@ -12,6 +12,7 @@ const token = await login('admin')
 const only = process.argv.slice(2)
 const { docs } = await call('/api/pages?draft=true&depth=0&locale=vi&limit=200', { token })
 const pages = docs.filter((p) => !p.kind.endsWith('-template') && (!only.length || only.includes(p.slug ?? '')))
+if (!pages.length) throw new Error(`Không có trang nào để kiểm${only.length ? `: ${only.join(', ')}` : ''}`)
 
 /** What must survive: the header choice, each DeeDee block with its settings, and every word outside the blocks. */
 const content = (html = '') => {

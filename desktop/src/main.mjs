@@ -29,6 +29,8 @@ let ready = false // the content is on this Mac and the engine has run
 let leaving = false
 let opening = null // the start that is going on
 let screen = { step: 'loading', text: 'Đang mở…' }
+let asking = 0 // counts the questions for a code: an answer to an earlier one no longer matters
+let broken = false // a part stopped while the app was waiting for a code
 let restarts = []
 let timer
 
@@ -191,12 +193,17 @@ handle('cancel', () => {
 })
 handle('activate', async (raw) => {
   const token = String(raw).trim()
+  const mine = ++asking
   const problem = await checkToken(token, config)
+  // Meanwhile the person went back to work with the old code, or is leaving.
+  if (mine !== asking || phase !== 'asking' || leaving) return null
   if (problem) return problem
+  phase = 'opening'
   try {
     await tokens.write(token)
   } catch (error) {
     note(error)
+    phase = 'asking'
     return error.message
   }
   void start()
@@ -205,7 +212,13 @@ handle('activate', async (raw) => {
 
 // ---- work ----------------------------------------------------------------------------------------------------
 
-const explain = (error) => (/ENOSPC/.test(error?.message) ? 'Ổ đĩa đã đầy. Xoá bớt tệp trên máy rồi thử lại.' : (error?.message ?? String(error)).split('\n')[0])
+function explain(error) {
+  const text = error?.message || String(error?.code ?? error)
+  if (/ENOSPC|No space left/.test(text)) return 'Ổ đĩa đã đầy. Xoá bớt tệp trên máy rồi thử lại.'
+  // What the database, the browser or Node say when a part is gone.
+  if (/database system|terminating connection|Connection terminated|ECONNRE|EPIPE|net::ERR|fetch failed|socket hang up/i.test(text)) return 'Một phần của app vừa dừng. Đợi vài giây cho app mở lại rồi thử lại.'
+  return text.split('\n')[0]
+}
 
 async function signIn() {
   const res = await session.defaultSession.fetch(`${engine.origin}/api/users/login`, {
@@ -226,6 +239,7 @@ async function backToWork() {
   // A part may have crashed in the meantime.
   if (opening) await opening
   if (phase === 'problem') return show('problem', 'Một phần của app chưa chạy lại được.')
+  if (broken) return start()
   phase = 'working'
   try {
     await openAdmin()
@@ -260,6 +274,7 @@ async function run(background) {
     const token = needsToken(config) ? await tokens.read() : undefined
     if (needsToken(config) && !token) return askToken()
     const before = engine
+    broken = false
     await before?.stop()
     engine = new Engine({ resources, data, config, token, keys: before?.keys, onStatus: tell })
     engine.onCrash = onCrash
@@ -416,6 +431,7 @@ async function takeNewest(ask = true) {
 
 /** The code in use stays until a new one has been checked. */
 function askToken() {
+  asking++
   phase = 'asking'
   show('activate', '', { cancel: ready })
 }
@@ -429,6 +445,7 @@ async function changeToken() {
 /** A part stopped by itself: start again, but not for ever. */
 function onCrash(name, code) {
   note(`${name} dừng (${code})`)
+  if (phase === 'asking') broken = true
   if (leaving || opening || !['working', 'taking'].includes(phase)) return
   restarts = [...restarts.filter((t) => Date.now() - t < 5 * 60 * 1000), Date.now()]
   if (restarts.length > 3) {

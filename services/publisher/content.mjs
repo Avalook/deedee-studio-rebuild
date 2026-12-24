@@ -11,6 +11,8 @@ import { clearLocks, git, GitError, PID, remoteHead } from './git.mjs'
 
 const LOCAL = /^(users|users_sessions|releases|payload_.*)$/
 const FORMAT = 1
+/** The version whose pictures are being put into the folder. There only while a load is going on, or was cut off. */
+const COMING = 'refs/deedee/coming'
 const ident = (name) => `"${name.replaceAll('"', '""')}"`
 
 async function connect(url) {
@@ -138,21 +140,51 @@ export class ContentStore {
   /**
    * After a load the database notes, in the same transaction, which saved version it holds. Until the branch says the
    * same, nothing may be recorded: it would look as if the other machine's work had been removed on purpose.
-   * Only the branch and the index move here, never the database: that one is already right.
+   * Only the folder and its history move here, never the database: that one is already right.
+   * And the other way round: a load that never got into the database gives back the pictures it had brought.
    */
   async settle() {
     const client = await connect(this.databaseUrl)
     try {
-      if (!(await client.query("select to_regclass('deedee.loaded') as made")).rows[0].made) return false
-      const target = (await client.query('select version from deedee.loaded')).rows[0]?.version
-      if (!target) return false
+      const made = (await client.query("select to_regclass('deedee.loaded') as made")).rows[0].made
+      const target = made && (await client.query('select version from deedee.loaded')).rows[0]?.version
+      if (!target) {
+        await this.#undoPictures()
+        return false
+      }
+      const gone = await this.#pictures('D', await this.head(), target)
       await this.#git('update-ref', `refs/heads/${this.branch}`, target)
       await this.#git('reset', '--mixed', '--quiet', target)
+      for (const name of gone) await rm(path.join(this.dir, name), { force: true })
+      await this.#git('update-ref', '-d', COMING)
       await client.query('delete from deedee.loaded')
       return true
     } finally {
       await client.end()
     }
+  }
+
+  /** Pictures that differ between two versions. `filter`: A added, M replaced, D removed. */
+  async #pictures(filter, from, to) {
+    if (!from) return []
+    return (await this.#git('diff', '--name-only', '--no-renames', `--diff-filter=${filter}`, from, to, '--', 'media')).split('\n').filter(Boolean)
+  }
+
+  async #checkout(version, names) {
+    for (let i = 0; i < names.length; i += 200) {
+      await git(['checkout', '--quiet', version, '--', ...names.slice(i, i + 200)], { cwd: this.dir, pidFile: path.join(this.dir, '.git', PID) })
+    }
+  }
+
+  /** Pictures come before the rows that mention them, so a load that stops in between leaves pictures of the other machine. */
+  async #undoPictures() {
+    const coming = await this.#ref(COMING)
+    if (!coming) return
+    const head = await this.head()
+    // On a Mac with nothing on it yet there is nothing to give back; the next try brings the same pictures.
+    await this.#checkout(head, await this.#pictures('M', head, coming))
+    for (const name of await this.#pictures('A', head, coming)) await rm(path.join(this.dir, name), { force: true })
+    await this.#git('update-ref', '-d', COMING)
   }
 
   #ref = (name) => this.#git('rev-parse', '--verify', '--quiet', name).catch(() => null)
@@ -249,8 +281,8 @@ export class ContentStore {
 
   /**
    * Loads the newest saved version. What is on this machine is kept on a branch of its own first.
-   * The database changes in one step, and that step is the only one that counts: before it, nothing has happened
-   * except that more pictures lie in the folder; after it, settle() can finish the rest at any time.
+   * The database changes in one step, and that step is the only one that counts. Whenever the work stops, settle()
+   * finishes the rest: before that step it takes the new pictures back out, after it, it completes the load.
    */
   async take({ emptyHere = false } = {}) {
     const there = await this.fetch()
@@ -259,7 +291,6 @@ export class ContentStore {
     const saved = new Set((await this.#git('ls-tree', '-r', '--name-only', there, '--', 'data', 'manifest.json')).split('\n'))
     const read = async (name) => (saved.has(name) ? this.#git('cat-file', 'blob', `${there}:${name}`) : null)
     let kept = null
-    let gone = []
     const client = await connect(this.databaseUrl)
     try {
       await client.query('create schema if not exists deedee')
@@ -275,24 +306,22 @@ export class ContentStore {
         }
       }
       const before = await this.head()
-      const changed = async (filter) => (before ? (await this.#git('diff', '--name-only', '--no-renames', `--diff-filter=${filter}`, before, there, '--', 'media')).split('\n').filter(Boolean) : [])
-      gone = await changed('D')
       // Every picture has to be there before a row mentions it.
-      const come = before ? await changed('AM') : ['media']
-      for (let i = 0; i < come.length; i += 200) await this.#git('checkout', '--quiet', there, '--', ...come.slice(i, i + 200))
+      await this.#git('update-ref', COMING, there)
+      await this.#checkout(there, before ? await this.#pictures('AM', before, there) : ['media'])
       await replaceContent(client, read)
       await client.query('delete from deedee.loaded')
       await client.query('insert into deedee.loaded values ($1)', [there])
       await client.query('commit')
     } catch (error) {
       await client.query('rollback').catch(() => {})
+      await this.settle().catch(() => {})
       throw error
     } finally {
       await client.end()
     }
     // The content is in. What follows may fail: the next save starts with settle().
     await this.settle().catch(() => {})
-    for (const name of gone) await rm(path.join(this.dir, name), { force: true }).catch(() => {})
     if (kept) await this.#sendKept()
     return { kept }
   }

@@ -153,6 +153,74 @@ test('lấy nội dung hỏng giữa chừng: không ai mất bài, lần sau l�
     }
   }))
 
+test('ảnh cùng tên ở hai máy, lấy về dở dang: ảnh máy này trở lại, không báo sửa nhầm', () =>
+  pair(async ({ w, one, two, c1 }) => {
+    const upload = async (c, name, extra) => {
+      const form = new FormData()
+      form.append('file', new Blob([PNG, extra], { type: 'image/png' }), name)
+      form.append('_payload', JSON.stringify({ alt: extra }))
+      const r = await c.call('POST', '/api/media', form)
+      assert.equal(r.status, 201)
+      return r.json.doc.filename
+    }
+    const bytes = (e, name) => readFileSync(path.join(e.contentDir, 'media', name), 'latin1')
+    const store = path.join(w.dir, 'content.git')
+    const kill = async (e) => {
+      e.stopping = true
+      for (const child of e.children) child.kill('SIGKILL')
+      const next = makeEngine(w, 'b')
+      await next.start()
+      return next
+    }
+    /** Stops at the worst moment: the other machine's pictures are in the folder, its rows are not yet. */
+    const cutOff = async (e, name) => {
+      const taking = e.take().then(() => 'xong', () => 'cắt')
+      for (const until = Date.now() + 30_000; !existsSync(path.join(e.contentDir, 'media', name)) && Date.now() < until; ) await sleep(1)
+      const next = await kill(e)
+      assert.equal(await taking, 'cắt', 'phải cắt được giữa chừng')
+      return next
+    }
+    let b = two
+    try {
+      // Nothing written here: afterwards this machine is only behind.
+      await upload(c1, 'zz-moi.png', 'A mới')
+      await one.save()
+      b = await cutOff(b, 'zz-moi.png')
+      assert.equal(await b.compare(), 'behind')
+      await b.take()
+
+      // The same name on both, and the load is cut off.
+      const c = await client(b)
+      const name = await upload(c, 'dsc_850.png', 'của B')
+      assert.equal(await upload(c1, 'dsc_850.png', 'của A'), name)
+      await upload(c1, 'zz-sau.png', 'A sau')
+      await one.save()
+      const mine = bytes(b, name)
+      b = await cutOff(b, 'zz-sau.png')
+      assert.equal(bytes(b, name), mine)
+      assert.ok(!existsSync(path.join(b.contentDir, 'media/zz-sau.png')))
+      assert.equal(await b.compare(), 'conflict')
+
+      // The same, refused because the other machine has a newer app.
+      const good = sh('git', '-C', store, 'rev-parse', 'main')
+      const copy = path.join(w.dir, 'ban-moi')
+      sh('git', 'clone', '-q', store, copy)
+      const manifest = JSON.parse(readFileSync(path.join(copy, 'manifest.json'), 'utf8'))
+      manifest.migrations.push('29990101_new')
+      writeFileSync(path.join(copy, 'manifest.json'), JSON.stringify(manifest))
+      sh('git', '-C', copy, '-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-qam', 'app mới hơn')
+      sh('git', '-C', copy, 'push', '-q', 'origin', 'HEAD:main')
+      await assert.rejects(b.take(), /cập nhật ứng dụng/)
+      assert.equal(bytes(b, name), mine)
+      sh('git', '-C', store, 'update-ref', 'refs/heads/main', good)
+      await b.keepMine()
+      assert.equal(sh('git', '-C', store, 'rev-parse', `main:media/${name}`), sh('git', 'hash-object', '--no-filters', path.join(b.contentDir, 'media', name)))
+      assert.equal(bytes(b, name), mine)
+    } finally {
+      await b.stop()
+    }
+  }))
+
 test('nội dung đã vào mà sổ ghi chưa kịp: lần cất sau vẫn đủ bài hai bên', () =>
   pair(async ({ one, two, c1, c2, saved }) => {
     const [p, , r] = await posts(c1)

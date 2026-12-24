@@ -76,7 +76,7 @@ export function stopGit() {
 }
 process.on('exit', stopGit)
 
-/** Name of the file inside .git that says which process is using the network, in case ours dies without a word. */
+/** Name of the file inside .git that says which process is doing a long job, in case ours dies without a word. */
 export const PID = 'deedee-git.pid'
 
 /** Before the first job of a run: ends what an earlier run left behind, and removes the locks it held. */
@@ -86,7 +86,7 @@ export async function clearLocks(gitDir) {
   if (pid > 1 && GROUPS) {
     // The number may belong to some other program by now.
     const command = await new Promise((done) => execFile('/bin/ps', ['-o', 'command=', '-p', String(pid)], (_error, text) => done(text ?? '')))
-    if (/git\S* (fetch|push) /.test(command)) {
+    if (/git\S* (fetch|push|checkout) /.test(command)) {
       end({ pid })
       await new Promise((done) => setTimeout(done, 300))
     }
