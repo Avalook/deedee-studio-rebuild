@@ -139,15 +139,24 @@ export class Engine {
       await writeFile(path.join(this.data, 'database-ready'), '')
     }
     this.dbPassword = (await readFile(passwordFile, 'utf8')).trim()
-    this.db = this.#spawn('database', this.bin('postgres'), [
-      '-D', this.pgData, '-p', String(this.ports.db), '-c', `listen_addresses=${HOST}`, '-c', 'unix_socket_directories=',
-      '-c', 'max_connections=40', '-c', 'shared_buffers=64MB', '-c', 'log_timezone=UTC', '-c', 'timezone=UTC',
-    ])
+    const open = () => {
+      this.db = this.#spawn('database', this.bin('postgres'), [
+        '-D', this.pgData, '-p', String(this.ports.db), '-c', `listen_addresses=${HOST}`, '-c', 'unix_socket_directories=',
+        '-c', 'max_connections=40', '-c', 'shared_buffers=64MB', '-c', 'log_timezone=UTC', '-c', 'timezone=UTC',
+      ])
+    }
+    open()
     const { default: pg } = await this.#load(PG)
     const url = (name) => `postgres://deedee:${this.dbPassword}@${HOST}:${this.ports.db}/${name}`
     const until = Date.now() + 60_000
     for (;;) {
-      if (this.db.exitCode !== null) throw new Error('Kho nội dung trên máy không mở được. Xem nhật ký database.log.')
+      if (this.db.exitCode !== null || this.db.signalCode !== null) {
+        // After a crash, a part of the old database can still be finishing its work, and holds on to the files until then.
+        if (this.stopping || Date.now() > until) throw new Error('Kho nội dung trên máy không mở được. Xem nhật ký database.log.')
+        this.onStatus('Đang đợi kho nội dung đóng hẳn lần trước…')
+        await sleep(500)
+        open()
+      }
       const client = new pg.Client({ connectionString: url('postgres'), connectionTimeoutMillis: 2000 })
       client.on('error', () => {})
       try {

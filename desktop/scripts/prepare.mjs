@@ -62,6 +62,8 @@ function makeBuilder() {
   // would bring the admin's packages as well, so this one keeps pnpm's own (relative links into node_modules/.pnpm).
   install(target, '--prod', '--filter', '@dd/web...', '--filter', '@dd/publisher', '--filter', '@dd/static')
   rmSync(path.join(target, 'apps/web/fixtures'), { recursive: true, force: true })
+  // The package manager's own notes, of use only on this machine.
+  for (const name of ['.modules.yaml', '.pnpm-workspace-state-v1.json']) rmSync(path.join(target, 'node_modules', name), { force: true })
   // Command shortcuts with this machine's paths in them; the app starts everything by its real file.
   run('find', [target, '-type', 'd', '-name', '.bin', '-prune', '-exec', 'rm', '-rf', '{}', '+'])
   const hash = createHash('sha256').update(read('git', ['rev-parse', 'HEAD'], { cwd: repo })).update(String(Date.now())).digest('hex').slice(0, 10)

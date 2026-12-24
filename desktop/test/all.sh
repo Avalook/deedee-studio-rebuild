@@ -27,7 +27,7 @@ run tai-dau safety 'lần tải đầu|bí mật' &
 wait
 run sua-khi-lay safety 'sửa bài đúng lúc' &
 run dang-khi-lay safety 'bấm đăng' &
-run lay-hong safety 'lấy nội dung hỏng|sổ ghi' &
+run lay-hong safety 'lấy nội dung hỏng|sổ ghi|kho dữ liệu chết' &
 wait
 bad=0
 for name in lam-viec cua-so nguoi-dung ma-kich-hoat mang tat-ngang tat-khi-nap hai-may dut-day-dia lau-dai tai-dau sua-khi-lay dang-khi-lay lay-hong; do

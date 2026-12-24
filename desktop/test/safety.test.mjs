@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 
 import { gitServer } from './git-server.mjs'
-import { client, makeEngine, online, sh, sleep, world } from './helpers.mjs'
+import { client, logOf, makeEngine, online, sh, sleep, world } from './helpers.mjs'
 
 const posts = async (c) => (await c.call('GET', '/api/posts?limit=4&sort=slug&where[_status][equals]=published&locale=vi&depth=0')).json.docs
 const rename = (c, id, title) => c.call('PATCH', `/api/posts/${id}?locale=vi`, { title, _status: 'published' })
@@ -168,6 +169,31 @@ test('nội dung đã vào mà sổ ghi chưa kịp: lần cất sau vẫn đủ
     assert.ok(saved('main').includes('A trước'))
     assert.ok(saved('main').includes('B sau'))
   }))
+
+test('kho dữ liệu chết khi đang bận: mở lại ngay vẫn được', async () => {
+  const w = world()
+  let e = makeEngine(w, 'a')
+  try {
+    await e.start()
+    await e.take()
+    const { default: pg } = await import(pathToFileURL(path.join(e.root, 'services/publisher/node_modules/pg/lib/index.js')).href)
+    const busy = new pg.Client({ connectionString: e.databaseUrl })
+    busy.on('error', () => {})
+    await busy.connect()
+    // Some four seconds of work during which this part of the database does not notice that the rest is gone.
+    busy.query('select count(*) from generate_series(1, 60000000)').catch(() => {})
+    await sleep(500)
+    e.stopping = true
+    for (const child of e.children) child.kill('SIGKILL')
+    e = makeEngine(w, 'a')
+    await e.start()
+    assert.ok((await posts(await client(e))).length)
+    console.log('   nhật ký:', (logOf(e, 'database').match(/FATAL: .*/g) ?? []).slice(0, 2).join(' | '))
+  } finally {
+    await e.stop()
+    w.end()
+  }
+})
 
 test('bí mật chỉ tới nơi cần; trang lạ không khoá được app', async () => {
   const w = world()
