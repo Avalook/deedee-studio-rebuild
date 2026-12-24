@@ -6,6 +6,8 @@ if (location.protocol === 'file:') {
     screen: () => ipcRenderer.invoke('screen'),
     onScreen: (show) => ipcRenderer.on('screen', (_event, screen) => show(screen)),
     activate: (code) => ipcRenderer.invoke('activate', code),
+    cancel: () => ipcRenderer.invoke('cancel'),
+    newCode: () => ipcRenderer.invoke('newcode'),
     retry: () => ipcRenderer.invoke('retry'),
     logs: () => ipcRenderer.invoke('logs'),
   })

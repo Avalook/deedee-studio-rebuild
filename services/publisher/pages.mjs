@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import path from 'node:path'
 
 import { cloneTree } from './clone.mjs'
-import { git, remoteHead } from './git.mjs'
+import { clearLocks, git, PID, remoteHead } from './git.mjs'
 
 const FORM_FAILED = { vi: 'Form chưa nối. Vui lòng gửi email tới contact@deedeestudio.net.', en: 'This form is not connected yet. Please email contact@deedeestudio.net.' }
 // Second names of a page that old articles still link to. A static host cannot redirect, so each gets a tiny page.
@@ -84,7 +84,7 @@ export async function pushFolder({ folder, store, remote, branch, message }) {
     mkdirSync(store, { recursive: true })
     await git(['init', '--quiet', '--bare', store])
   }
-  rmSync(path.join(store, 'index.lock'), { force: true })
+  await clearLocks(store)
   for (let attempt = 1; ; attempt++) {
     const parent = await remoteHead(remote, branch)
     if (parent) {
@@ -103,7 +103,7 @@ export async function pushFolder({ folder, store, remote, branch, message }) {
     if (parent && tree === (await git(['rev-parse', `${parent}^{tree}`], { cwd: store }))) return { commit: parent, changed: false }
     const commit = await git(['commit-tree', tree, ...(parent ? ['-p', parent] : []), '-m', message], { cwd: store })
     try {
-      await git(['push', '--quiet', remote, `${commit}:refs/heads/${branch}`], { cwd: store })
+      await git(['push', '--quiet', remote, `${commit}:refs/heads/${branch}`], { cwd: store, timeout: 6 * 60 * 60 * 1000, pidFile: path.join(store, PID) })
     } catch (error) {
       // Somebody else was a moment faster. The site is made from the whole content, so just put it on top.
       if (error.kind === 'behind' && attempt < 3) continue

@@ -1,6 +1,8 @@
 // Runs Git for the DeeDee Studio app. The app brings its own Git (DD_GIT_DIR) and the activation code (DD_GIT_TOKEN),
 // which travels as a header so that it never shows up in an address, an argument or a log.
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { rmSync, writeFileSync } from 'node:fs'
+import { readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 
 const NETWORK = /Could not resolve host|unable to access|timed out|Connection (?:refused|reset)|Failed to connect|early EOF|remote end hung up|Operation too slow|SSL|RPC failed|does not appear to be a git repository|Could not read from remote/i
@@ -20,7 +22,7 @@ const MESSAGES = {
   network: 'Không kết nối được Internet hoặc GitHub. Kiểm tra mạng rồi thử lại.',
   behind: 'Máy khác vừa cất nội dung mới hơn.',
   disk: 'Ổ đĩa đã đầy. Xoá bớt tệp trên máy rồi thử lại.',
-  other: 'Git gặp lỗi.',
+  other: 'Kho nội dung gặp lỗi lạ. Thử lại; vẫn lỗi thì gửi thư mục nhật ký cho người quản lý website.',
 }
 
 export function gitEnv(env = process.env) {
@@ -57,19 +59,76 @@ export function gitEnv(env = process.env) {
   return out
 }
 
-/** Resolves with what Git printed. `env` adds to the environment, e.g. GIT_WORK_TREE. */
-export function git(args, { cwd, env = {}, timeout = 15 * 60 * 1000 } = {}) {
+const running = new Set()
+const GROUPS = process.platform !== 'win32'
+/** Git starts helpers of its own for the network; they all belong to one group and end together. */
+function end(child) {
+  try {
+    if (GROUPS) process.kill(-child.pid, 'SIGKILL')
+    else child.kill('SIGKILL')
+  } catch {
+    /* already gone */
+  }
+}
+/** Ends every Git that this process has started. A job cut off like this leaves the repository as it was. */
+export function stopGit() {
+  for (const child of running) end(child)
+}
+process.on('exit', stopGit)
+
+/** Name of the file inside .git that says which process is using the network, in case ours dies without a word. */
+export const PID = 'deedee-git.pid'
+
+/** Before the first job of a run: ends what an earlier run left behind, and removes the locks it held. */
+export async function clearLocks(gitDir) {
+  const file = path.join(gitDir, PID)
+  const pid = Number(await readFile(file, 'utf8').catch(() => 0))
+  if (pid > 1 && GROUPS) {
+    // The number may belong to some other program by now.
+    const command = await new Promise((done) => execFile('/bin/ps', ['-o', 'command=', '-p', String(pid)], (_error, text) => done(text ?? '')))
+    if (/git\S* (fetch|push) /.test(command)) {
+      end({ pid })
+      await new Promise((done) => setTimeout(done, 300))
+    }
+  }
+  await rm(file, { force: true })
+  const names = await readdir(gitDir).catch(() => [])
+  const refs = await readdir(path.join(gitDir, 'refs'), { recursive: true }).catch(() => [])
+  for (const name of [...names, ...refs.map((n) => path.join('refs', n))]) if (name.endsWith('.lock')) await rm(path.join(gitDir, name), { force: true })
+  // Halves of a download that never finished: they can be as large as the whole.
+  const pack = path.join(gitDir, 'objects', 'pack')
+  for (const name of await readdir(pack).catch(() => [])) if (name.startsWith('tmp_')) await rm(path.join(pack, name), { force: true })
+}
+
+/**
+ * Resolves with what Git printed. `env` adds to the environment, e.g. GIT_WORK_TREE. `onProgress(percent)` follows a
+ * fetch with --progress. `pidFile` is for long jobs, see clearLocks().
+ */
+export function git(args, { cwd, env = {}, timeout = 15 * 60 * 1000, onProgress, pidFile } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', args, { cwd, env: { ...gitEnv(), ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn('git', args, { cwd, env: { ...gitEnv(), ...env }, stdio: ['ignore', 'pipe', 'pipe'], detached: GROUPS, windowsHide: true })
+    running.add(child)
+    child.on('close', () => running.delete(child))
+    if (pidFile && child.pid) {
+      writeFileSync(pidFile, String(child.pid))
+      child.on('close', () => rmSync(pidFile, { force: true }))
+    }
+    // A letter can arrive in two pieces.
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
     let out = ''
     let err = ''
     let late = false
     const timer = setTimeout(() => {
       late = true
-      child.kill('SIGKILL')
+      end(child)
     }, timeout)
     child.stdout.on('data', (d) => (out += d))
-    child.stderr.on('data', (d) => (err = (err + d).slice(-6000)))
+    child.stderr.on('data', (d) => {
+      err = (err + d).slice(-6000)
+      const percent = onProgress && /.*Receiving objects:\s+(\d+)%/s.exec(d)?.[1]
+      if (percent) onProgress(Number(percent))
+    })
     child.on('error', (error) => {
       clearTimeout(timer)
       reject(new GitError('other', `${MESSAGES.other} ${error.message}`, error.message))
@@ -96,6 +155,6 @@ export function git(args, { cwd, env = {}, timeout = 15 * 60 * 1000 } = {}) {
 
 /** The newest commit of a branch on the other side, or null when the branch does not exist yet. */
 export async function remoteHead(remote, branch) {
-  const line = await git(['ls-remote', remote, `refs/heads/${branch}`], { timeout: 60_000 })
+  const line = await git(['ls-remote', remote, `refs/heads/${branch}`], { timeout: 20_000 })
   return line ? line.split(/\s/)[0] : null
 }

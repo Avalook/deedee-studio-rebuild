@@ -37,7 +37,18 @@ function runCli(args: string[]): Promise<{ ok: boolean; error?: string; pages?: 
     const child = spawn(
       process.execPath,
       [...lifeline, path.join(services, 'publisher/cli.mjs'), ...args],
-      { cwd: REPO_ROOT, env: { ...process.env, DD_ROOT: REPO_ROOT, NODE_OPTIONS: '' } },
+      {
+        cwd: REPO_ROOT,
+        env: {
+          ...process.env,
+          DD_ROOT: REPO_ROOT,
+          NODE_OPTIONS: '',
+          // Of no use to a build. The lock is already held, see holdContent().
+          DD_APP_PASSWORD: undefined,
+          PAYLOAD_SECRET: undefined,
+          DD_LOCK_HELD: DESKTOP ? '1' : undefined,
+        },
+      },
     )
     child.stdout.on('data', (d) => (log += d))
     child.stderr.on('data', (d) => (log += d))
@@ -51,6 +62,18 @@ function runCli(args: string[]): Promise<{ ok: boolean; error?: string; pages?: 
       }
     })
   })
+}
+
+/**
+ * In the app, newer content of another machine can be loaded at any moment. The lock is taken before the content is
+ * read, so that what goes online is what is on this machine when the job ends. Resolves with the way to let go.
+ */
+async function holdContent(): Promise<() => Promise<void>> {
+  if (!DESKTOP) return async () => {}
+  const file = pathToFileURL(path.join(/*turbopackIgnore: true*/ REPO_ROOT, 'services/publisher/lock.mjs')).href
+  const { lock, unlock } = await import(/* turbopackIgnore: true */ /* webpackIgnore: true */ file)
+  await lock(VAR_DIR, 120_000)
+  return () => unlock(VAR_DIR)
 }
 
 /** Starts the job and returns at once; progress is read from the releases collection. */
@@ -76,7 +99,9 @@ export async function startJob(
 
   const run = async () => {
     let result: Awaited<ReturnType<typeof runCli>>
+    let release = async () => {}
     try {
+      release = await holdContent()
       if (action === 'rollback') {
         result = await runCli(['rollback', '--id', target!])
       } else {
@@ -90,6 +115,8 @@ export async function startJob(
     } catch (e) {
       result = { ok: false, error: e instanceof Error ? e.message : String(e), log: '' }
       await rm(path.join(VAR_DIR, 'preview-builds', id), { recursive: true, force: true })
+    } finally {
+      await release()
     }
 
     if (result.ok && action !== 'preview') {

@@ -28,14 +28,18 @@ export class Engine {
    * @param {{ resources: string, data: string, config: object, token?: string, onStatus?: (text: string) => void }} options
    *   resources: node/, postgres/, git/, cms/ and builder/ as made by scripts/prepare.mjs; data: a folder of this app only
    */
-  constructor({ resources, data, config, token, onStatus = () => {} }) {
+  constructor({ resources, data, config, token, keys, onStatus = () => {} }) {
     Object.assign(this, { resources, data, config, token, onStatus })
+    // Handed on when a part has crashed, so that the open page stays signed in.
+    this.keys = keys ?? { password: randomBytes(24).toString('base64url'), secret: randomBytes(32).toString('hex') }
     this.var = path.join(data, 'var')
     this.contentDir = path.join(data, 'content')
     this.pgData = path.join(data, 'postgres')
     this.children = new Set()
     this.stopping = false
-    this.password = randomBytes(24).toString('base64url')
+  }
+  get password() {
+    return this.keys.password
   }
 
   bin = (name) => path.join(this.resources, 'postgres', 'bin', name)
@@ -145,6 +149,7 @@ export class Engine {
     for (;;) {
       if (this.db.exitCode !== null) throw new Error('Kho nội dung trên máy không mở được. Xem nhật ký database.log.')
       const client = new pg.Client({ connectionString: url('postgres'), connectionTimeoutMillis: 2000 })
+      client.on('error', () => {})
       try {
         await client.connect()
         const { rowCount } = await client.query("select 1 from pg_database where datname = 'deedee'")
@@ -159,8 +164,8 @@ export class Engine {
     }
   }
 
-  env() {
-    const { config } = this
+  /** For a part that needs no secrets. */
+  plainEnv() {
     return {
       PATH: `${path.dirname(this.node())}${path.delimiter}/usr/bin:/bin`,
       HOME: process.env.HOME,
@@ -170,9 +175,16 @@ export class Engine {
       NEXT_TELEMETRY_DISABLED: '1',
       ASTRO_TELEMETRY_DISABLED: '1',
       DD_DESKTOP: '1',
-      DD_APP_PASSWORD: this.password,
       DD_ROOT: this.root,
       DD_VAR: this.var,
+    }
+  }
+
+  env() {
+    const { config } = this
+    return {
+      ...this.plainEnv(),
+      DD_APP_PASSWORD: this.password,
       DD_CONTENT_DIR: this.contentDir,
       DD_CONTENT_REMOTE: config.contentRemote ?? '',
       DD_PAGES_REMOTE: config.pagesRemote ?? '',
@@ -182,7 +194,7 @@ export class Engine {
       ...(this.token ? { DD_GIT_TOKEN: this.token } : {}),
       ...(config.systemGitLogin ? { DD_GIT_SYSTEM_LOGIN: '1' } : {}),
       DATABASE_URL: this.databaseUrl,
-      PAYLOAD_SECRET: randomBytes(32).toString('hex'),
+      PAYLOAD_SECRET: this.keys.secret,
       COOKIE_PREFIX: 'deedee-app',
       PUBLIC_CMS_URL: this.origin,
       PREVIEW_URL: this.previewOrigin,
@@ -211,7 +223,7 @@ export class Engine {
   async #startSite() {
     this.site = this.#spawn('site', this.node(), ['--import', this.#watch(), path.join(this.root, 'services/static/server.mjs')], {
       cwd: this.root,
-      env: { ...this.env(), SITE_URL: `http://${HOST}:${this.ports.site}`, STATIC_PORT: String(this.ports.site), PREVIEW_PORT: String(this.ports.preview), STATIC_HOST: HOST },
+      env: { ...this.plainEnv(), SITE_URL: `http://${HOST}:${this.ports.site}`, STATIC_PORT: String(this.ports.site), PREVIEW_PORT: String(this.ports.preview), STATIC_HOST: HOST },
     })
   }
 
@@ -220,9 +232,17 @@ export class Engine {
   async #openContent() {
     const { ContentStore } = await this.#load('services/publisher/content.mjs')
     this.lockfile = await this.#load('services/publisher/lock.mjs')
-    this.store = new ContentStore({ dir: this.contentDir, databaseUrl: this.databaseUrl, remote: this.config.contentRemote })
+    this.gitTools = await this.#load('services/publisher/git.mjs')
+    // A publish of an earlier run ended together with it, whatever its process number is used for now.
+    await this.lockfile.unlock(this.var)
+    this.store = new ContentStore({
+      dir: this.contentDir,
+      databaseUrl: this.databaseUrl,
+      remote: this.config.contentRemote,
+      onProgress: (percent) => this.onStatus(`Đang tải nội dung về máy: ${percent}%`),
+    })
     await this.#withGit(() => this.store.prepare())
-    if (await this.#withGit(() => this.store.resume())) this.onStatus('Đã nạp nốt nội dung lần trước.')
+    await this.#withGit(() => this.store.settle())
   }
 
   /** content.mjs runs in this process and reads its Git setup from the environment, so only for the time it needs it. */
@@ -240,6 +260,7 @@ export class Engine {
   async isEmpty() {
     const { default: pg } = await this.#load(PG)
     const client = new pg.Client({ connectionString: this.databaseUrl })
+    client.on('error', () => {})
     await client.connect()
     try {
       return !(await client.query('select 1 from pages limit 1')).rowCount
@@ -248,9 +269,9 @@ export class Engine {
     }
   }
 
-  /** One content job at a time, and never during a publish. */
-  async #exclusive(work) {
-    await this.lockfile.lock(this.var)
+  /** One content job at a time, and never during a publish. `wait`: how long to stand in line. */
+  async #exclusive(work, wait = 0) {
+    await this.lockfile.lock(this.var, wait)
     try {
       return await this.#withGit(work)
     } finally {
@@ -267,12 +288,12 @@ export class Engine {
     const emptyHere = await this.isEmpty()
     return this.#exclusive(() => this.store.take({ emptyHere }))
   }
-  async save(message) {
+  async save(message, { wait = 0 } = {}) {
     return this.#exclusive(async () => {
       const result = await this.store.save(message)
       await this.store.tidy().catch(() => {})
       return result
-    })
+    }, wait)
   }
   keepMine = () => this.#exclusive(() => this.store.keepMine())
 
@@ -324,15 +345,29 @@ export class Engine {
     }
   }
 
+  async #end(child, ms) {
+    if (!child || child.exitCode !== null || child.signalCode !== null) return
+    const ended = new Promise((done) => child.once('exit', done))
+    const timer = setTimeout(() => child.kill('SIGKILL'), ms)
+    await ended
+    clearTimeout(timer)
+  }
+
+  /** Ends the admin, and a publish with it. The content can still be saved afterwards. */
+  async stopAdmin() {
+    this.stopping = true
+    this.admin?.kill('SIGTERM')
+    await this.#end(this.admin, 4000)
+  }
+
   async stop() {
     this.stopping = true
-    const ended = (child) => (!child || child.exitCode !== null || child.signalCode !== null ? Promise.resolve() : new Promise((done) => child.once('exit', done)))
-    const within = (child, ms) => Promise.race([ended(child), sleep(ms).then(() => child?.kill('SIGKILL'))])
-    this.admin?.kill('SIGTERM')
+    // A download that is still going would hold on to the content folder.
+    this.gitTools?.stopGit()
     this.site?.kill('SIGTERM')
-    await Promise.all([within(this.admin, 4000), within(this.site, 2000)])
+    await Promise.all([this.stopAdmin(), this.#end(this.site, 2000)])
     // SIGINT: the database throws out open connections and closes its files properly.
     this.db?.kill('SIGINT')
-    await within(this.db, 15_000)
+    await this.#end(this.db, 15_000)
   }
 }

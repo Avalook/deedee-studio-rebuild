@@ -2,12 +2,16 @@ const $ = (selector) => document.querySelector(selector)
 const form = $('#activate form')
 const bad = $('#activate .bad')
 
-function show({ step, text, denied }) {
+function show({ step, text, denied, cancel }) {
   for (const section of document.querySelectorAll('section')) section.hidden = section.id !== step
   if (step === 'loading') $('#text').textContent = text
-  if (step === 'problem') $('#why').textContent = denied ? `${text}` : text
+  if (step === 'problem') $('#why').textContent = text
+  $('#newcode').hidden = !denied
+  $('#cancel').hidden = !cancel
   if (step === 'activate') form.code.focus()
 }
+$('#newcode').addEventListener('click', () => window.deedee.newCode())
+$('#cancel').addEventListener('click', () => window.deedee.cancel())
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault()

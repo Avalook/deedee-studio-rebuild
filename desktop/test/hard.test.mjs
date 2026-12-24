@@ -1,11 +1,10 @@
 // Long use, a full disk, and a connection that breaks in the middle of sending.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
-import http from 'node:http'
 import path from 'node:path'
 import { after, test } from 'node:test'
 
+import { gitServer } from './git-server.mjs'
 import { client, makeEngine, online, onlineId, sh, world } from './helpers.mjs'
 
 const cleanup = []
@@ -15,46 +14,6 @@ after(async () => {
 const firstPost = async (c) => (await c.call('GET', '/api/posts?limit=1&sort=slug&where[_status][equals]=published&locale=vi&depth=0')).json.docs[0]
 const write = (c, id, title) => c.call('PATCH', `/api/posts/${id}?locale=vi`, { title, _status: 'published' })
 const megabytes = (folder) => Number(sh('du', '-sm', folder).split('\t')[0])
-
-/** A Git server over HTTP that hangs up after `limit` bytes of an upload. */
-async function gitServer(root) {
-  const state = { limit: Infinity, cut: 0 }
-  const backend = path.join(sh('git', '--exec-path'), 'git-http-backend')
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://x')
-    const cgi = spawn(backend, [], {
-      env: { GIT_PROJECT_ROOT: root, GIT_HTTP_EXPORT_ALL: '1', PATH_INFO: decodeURIComponent(url.pathname), QUERY_STRING: url.search.slice(1), REQUEST_METHOD: req.method, CONTENT_TYPE: req.headers['content-type'] ?? '', HTTP_CONTENT_ENCODING: req.headers['content-encoding'] ?? '', GIT_PROTOCOL: req.headers['git-protocol'] ?? '', REMOTE_USER: 'x', REMOTE_ADDR: '127.0.0.1' },
-    })
-    let got = 0
-    req.on('data', (d) => {
-      got += d.length
-      if (url.pathname.endsWith('git-receive-pack') && got > state.limit) {
-        state.cut++
-        cgi.kill('SIGKILL')
-        req.socket.destroy()
-        return
-      }
-      cgi.stdin.write(d)
-    })
-    req.on('end', () => cgi.stdin.end())
-    cgi.stdin.on('error', () => {})
-    let head = Buffer.alloc(0)
-    let sent = false
-    cgi.stdout.on('data', (d) => {
-      if (sent) return void res.write(d)
-      head = Buffer.concat([head, d])
-      const at = head.indexOf('\r\n\r\n')
-      if (at < 0) return
-      const headers = head.subarray(0, at).toString().split('\r\n').map((l) => l.split(/:\s*/, 2))
-      res.writeHead(Number(headers.find(([k]) => k === 'Status')?.[1].slice(0, 3) ?? 200), Object.fromEntries(headers.filter(([k]) => k !== 'Status')))
-      sent = true
-      res.write(head.subarray(at + 4))
-    })
-    cgi.stdout.on('end', () => res.end())
-  })
-  await new Promise((done) => server.listen(0, '127.0.0.1', done))
-  return { state, url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((done) => (server.closeAllConnections(), server.close(done))) }
-}
 
 test('mạng đứt giữa lúc đang gửi: web cũ còn nguyên, gửi lại thì xong', async () => {
   const w = world()

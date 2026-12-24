@@ -1,7 +1,7 @@
 // Things that go wrong: no network, wrong activation code, the power goes, two people at once, files that are too big.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { createServer } from 'node:net'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
@@ -109,19 +109,45 @@ test('tắt ngang giữa lúc đăng: mở lại vẫn chạy, web cũ hoặc m�
   }
 })
 
-test('tắt ngang giữa lúc nạp nội dung: lần sau nạp nốt', async () => {
-  const git = path.join(one.contentDir, '.git')
-  const head = sh('git', '-C', one.contentDir, 'rev-parse', 'HEAD')
-  const p = await post(c)
-  const kept = await titleOf(c, p.id)
-  await one.save()
-  const target = sh('git', '-C', one.contentDir, 'rev-parse', 'HEAD')
-  await rename(c, p.id, 'Nạp dở dang')
-  writeFileSync(path.join(git, 'deedee-loading'), target)
-  await restart()
-  assert.ok(head)
-  assert.equal(await titleOf(c, p.id), kept)
-  assert.ok(!existsSync(path.join(git, 'deedee-loading')))
+test('tắt ngang giữa lúc nạp nội dung: hoặc bản cũ hoặc bản mới, không lẫn, không mất', async () => {
+  const other = makeEngine(w, 'may-khac')
+  try {
+    await one.save()
+    await other.start()
+    await other.take()
+    const c2 = await client(other)
+    const p = await post(c)
+    const store = path.join(w.dir, 'content.git')
+    for (const wait of [200, 700, 1200, 2000]) {
+      const mine = `Của máy này ${wait}`
+      const theirs = `Của máy khác ${wait}`
+      await rename(c2, p.id, theirs)
+      await other.save()
+      await rename(c, p.id, mine)
+      const taking = one.take().catch(() => null)
+      await sleep(wait)
+      one.stopping = true
+      for (const child of one.children) child.kill('SIGKILL')
+      await taking
+      one = makeEngine(w, 'may-1')
+      await one.start()
+      c = await client(one)
+      const now = await titleOf(c, p.id)
+      const state = await one.compare()
+      console.log(`   tắt sau ${wait} ms: còn "${now}", ${state}`)
+      assert.ok([mine, theirs].includes(now))
+      assert.equal(state, now === mine ? 'conflict' : 'same')
+      if (now === mine) await one.take()
+      assert.equal(await titleOf(c, p.id), theirs)
+      const kept = sh('git', '-C', one.contentDir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/may-nay-*').split('\n')
+      assert.ok(kept.some((name) => sh('git', '-C', one.contentDir, 'show', `${name}:data/posts_locales.jsonl`).includes(mine)), 'bài của máy này phải còn ở bản cất riêng')
+      await one.save()
+      assert.ok(sh('git', '-C', store, 'show', 'main:data/posts_locales.jsonl').includes(theirs))
+      await other.compare()
+    }
+  } finally {
+    await other.stop()
+  }
 })
 
 test('hai máy cùng sửa: máy sau được báo, không ai đè mất bài của ai', async () => {

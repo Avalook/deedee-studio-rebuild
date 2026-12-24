@@ -143,9 +143,12 @@ test('đăng xuất hay hết phiên: app tự vào lại', async () => {
 test('một phần của app chết: tự mở lại', async () => {
   const data = path.join(w.dir, 'may-1')
   const { cms } = JSON.parse(sh('cat', path.join(data, 'ports.json')))
+  await page.evaluate(() => (window.stillHere = true))
   process.kill(Number(sh('lsof', '-nPt', `-iTCP:${cms}`, '-sTCP:LISTEN')), 'SIGKILL')
-  await page.getByText(/Đang (mở|chuẩn bị|xem)/).first().waitFor({ timeout: 15_000 })
-  await page.getByRole('heading', { name: 'Đăng website' }).waitFor({ timeout: 40_000 })
+  await sleep(1000)
+  for (let i = 0; i < 100 && (await page.evaluate(() => fetch('/api/releases/status').then((r) => r.status, () => 0))) !== 200; i++) await sleep(200)
+  assert.equal(await page.evaluate(() => fetch('/api/releases/status').then((r) => r.status)), 200, 'vẫn đăng nhập')
+  assert.equal(await page.evaluate(() => window.stillHere), true, 'trang đang mở phải còn nguyên')
 })
 
 test('thoát: cất nội dung, không để lại chương trình chạy ngầm', async () => {

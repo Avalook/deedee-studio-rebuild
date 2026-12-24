@@ -1,6 +1,6 @@
 // DeeDee Studio: one window around the website's admin. It starts everything the admin needs, signs in by itself,
 // keeps a safe copy of the content online, and puts the site online when "Đăng website" is pressed.
-import { readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -11,22 +11,40 @@ import { Engine } from './engine.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const ui = path.join(here, '../ui/index.html')
-const SAVE_EVERY = 10 * 60 * 1000
 
 app.setName('DeeDee Studio')
-// Tests run a second, separate copy: own data folder, own pretend GitHub.
+// Tests run a second, separate copy: own data folder, own pretend GitHub, less patience.
 if (process.env.DD_APP_DATA) app.setPath('userData', process.env.DD_APP_DATA)
+const SAVE_EVERY = Number(process.env.DD_APP_SAVE_EVERY) || 10 * 60 * 1000
 const config = JSON.parse(readFileSync(process.env.DD_APP_CONFIG || path.join(here, '../config.json'), 'utf8'))
 const data = app.getPath('userData')
+const logs = path.join(data, 'logs')
 const resources = app.isPackaged ? path.join(process.resourcesPath, 'parts') : path.join(here, '../build')
 const tokens = tokenStore(data, safeStorage)
 
 let win
 let engine
-let phase = 'opening' // opening | asking | working | closing
+let phase = 'opening' // opening | asking | working | taking | problem | done
+let ready = false // the content is on this Mac and the engine has run
+let leaving = false
+let opening = null // the start that is going on
 let screen = { step: 'loading', text: 'Đang mở…' }
 let restarts = []
 let timer
+
+/** What went wrong inside the app itself goes into logs/app.log, next to the logs of its parts. */
+function note(...parts) {
+  const text = parts.map((p) => (p instanceof Error ? [p.stack, p.detail].filter(Boolean).join('\n') : String(p))).join(' ')
+  console.error(text)
+  try {
+    mkdirSync(logs, { recursive: true })
+    const file = path.join(logs, 'app.log')
+    appendFileSync(file, `${new Date().toISOString()} ${text}\n`)
+    if (statSync(file).size > 2_000_000) renameSync(file, `${file}.old`)
+  } catch {
+    /* a full disk must not take the app down */
+  }
+}
 
 if (!app.requestSingleInstanceLock()) app.exit(0)
 app.on('second-instance', () => {
@@ -39,8 +57,9 @@ app.on('second-instance', () => {
 
 const web = { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false }
 const isUi = (url) => url.startsWith(pathToFileURL(ui).href)
-const isAdmin = (url) => Boolean(engine?.ports) && new URL(url).origin === engine.origin
-const isPreview = (url) => Boolean(engine?.ports) && new URL(url).origin === engine.previewOrigin
+const originOf = (url) => (URL.canParse(url) ? new URL(url).origin : '')
+const isAdmin = (url) => Boolean(engine?.ports) && originOf(url) === engine.origin
+const isPreview = (url) => Boolean(engine?.ports) && originOf(url) === engine.previewOrigin
 
 function openOutside(url) {
   if (/^(https?|mailto|tel):/i.test(url)) void shell.openExternal(url)
@@ -80,7 +99,7 @@ function guard(window) {
       cancelId: 0,
     })
     if (leave === 1) event.preventDefault()
-    else if (phase === 'closing') phase = 'working'
+    else window.emit('stay')
   })
   // Signed out, or the session ended: the app signs in again by itself. The admin changes pages with and without loading.
   let again = false
@@ -88,7 +107,7 @@ function guard(window) {
     if (again || !isAdmin(url) || !/^\/admin\/(login|logout|unauthorized)/.test(new URL(url).pathname)) return
     again = true
     openAdmin(window)
-      .catch((error) => console.error(error))
+      .catch(note)
       .finally(() => {
         again = false
       })
@@ -96,6 +115,7 @@ function guard(window) {
   webContents.on('did-navigate', (_event, url) => signIn(url))
   webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => isMainFrame && signIn(url))
   webContents.on('render-process-gone', (_event, details) => {
+    note('trang dừng', details.reason)
     if (details.reason !== 'clean-exit') webContents.reload()
   })
 }
@@ -104,18 +124,55 @@ function show(step, text, extra = {}) {
   screen = { step, text, ...extra }
   if (!win || win.isDestroyed()) return
   if (isUi(win.webContents.getURL())) win.webContents.send('screen', screen)
-  else void win.loadFile(ui)
+  else void win.loadFile(ui).catch(() => {})
+}
+
+/** Shown in the window's title, so that it stays visible without being in the way. */
+function setNotice(text) {
+  if (win && !win.isDestroyed()) win.setTitle(text ? `DeeDee Studio: ${text}` : 'DeeDee Studio')
 }
 
 function createWindow() {
   win = new BrowserWindow({ width: 1440, height: 920, minWidth: 900, minHeight: 600, title: 'DeeDee Studio', backgroundColor: '#1b1333', webPreferences: { ...web, preload: path.join(here, 'preload.cjs') } })
   guard(win)
+  win.on('page-title-updated', (event) => event.preventDefault())
   win.on('close', (event) => {
     if (phase === 'done') return
     event.preventDefault()
     app.quit()
   })
   void win.loadFile(ui)
+}
+
+/** Resolves with false when the person chose to stay because of unsaved work. */
+function agrees(window, go) {
+  return new Promise((done) => {
+    const stay = () => done(false)
+    window.once('stay', stay)
+    Promise.resolve()
+      .then(go)
+      .catch(() => {})
+      .then(() => {
+        window.removeListener('stay', stay)
+        done(true)
+      })
+  })
+}
+
+/** Leaves every page the normal way, so that unsaved work is asked about, and ends on the app's own screen. */
+async function leavePages(text) {
+  for (const other of BrowserWindow.getAllWindows()) {
+    if (other === win) continue
+    const closed = await agrees(other, () => new Promise((done) => {
+      other.once('closed', done)
+      other.close()
+    }))
+    if (!closed) return false
+  }
+  screen = { step: 'loading', text }
+  if (!isUi(win.webContents.getURL()) && !(await agrees(win, () => win.loadFile(ui)))) return false
+  show('loading', text)
+  return true
 }
 
 /** Only our own local page may talk to this process; the admin's pages may not. */
@@ -127,7 +184,11 @@ function handle(channel, work) {
 }
 handle('screen', () => screen)
 handle('retry', () => void start())
-handle('logs', () => void shell.openPath(path.join(data, 'logs')))
+handle('logs', () => void shell.openPath(logs))
+handle('newcode', () => askToken())
+handle('cancel', () => {
+  if (phase === 'asking' && ready) void backToWork()
+})
 handle('activate', async (raw) => {
   const token = String(raw).trim()
   const problem = await checkToken(token, config)
@@ -135,6 +196,7 @@ handle('activate', async (raw) => {
   try {
     await tokens.write(token)
   } catch (error) {
+    note(error)
     return error.message
   }
   void start()
@@ -143,9 +205,9 @@ handle('activate', async (raw) => {
 
 // ---- work ----------------------------------------------------------------------------------------------------
 
-const explain = (error) => (error?.message ?? String(error)).split('\n')[0]
+const explain = (error) => (/ENOSPC/.test(error?.message) ? 'Ổ đĩa đã đầy. Xoá bớt tệp trên máy rồi thử lại.' : (error?.message ?? String(error)).split('\n')[0])
 
-async function openAdmin(window = win, page = '/admin') {
+async function signIn() {
   const res = await session.defaultSession.fetch(`${engine.origin}/api/users/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -153,41 +215,94 @@ async function openAdmin(window = win, page = '/admin') {
     credentials: 'include',
   })
   if (!res.ok) throw new Error('Không tự đăng nhập được vào trang quản trị.')
-  await window.loadURL(engine.origin + page)
 }
 
-let starting = false
-async function start() {
-  if (starting || phase === 'closing') return
-  starting = true
-  phase = 'opening'
+async function openAdmin(window = win) {
+  await signIn()
+  await window.loadURL(`${engine.origin}/admin`)
+}
+
+async function backToWork() {
+  // A part may have crashed in the meantime.
+  if (opening) await opening
+  if (phase === 'problem') return show('problem', 'Một phần của app chưa chạy lại được.')
+  phase = 'working'
   try {
-    show('loading', 'Đang mở…')
-    const token = needsToken(config) ? await tokens.read() : undefined
-    if (needsToken(config) && !token) {
-      phase = 'asking'
-      show('activate', '')
-      return
-    }
-    await engine?.stop()
-    engine = new Engine({ resources, data, config, token, onStatus: (text) => show('loading', text) })
-    engine.onCrash = onCrash
-    await engine.start()
-    await getContent()
-    phase = 'working'
     await openAdmin()
-    clearInterval(timer)
-    timer = setInterval(() => void save({ quiet: true }), SAVE_EVERY)
   } catch (error) {
-    console.error(error)
-    phase = 'opening'
-    show('problem', explain(error), { denied: error?.kind === 'denied' })
-  } finally {
-    starting = false
+    fail(error)
   }
 }
 
-/** Newest content first. Offline is fine, except on a Mac that has nothing yet. */
+function fail(error) {
+  note(error)
+  phase = 'problem'
+  show('problem', explain(error), { denied: error?.kind === 'denied' })
+}
+
+/** `background`: a part has crashed. The open page stays, with whatever is not saved in it. */
+function start({ background = false } = {}) {
+  if (leaving) return Promise.resolve()
+  opening ??= run(background).finally(() => {
+    opening = null
+  })
+  return opening
+}
+
+async function run(background) {
+  const tell = (text) => {
+    if (background) setNotice('đang mở lại một phần, đợi vài giây…')
+    else if (!leaving) show('loading', text)
+  }
+  phase = 'opening'
+  try {
+    tell('Đang mở…')
+    const token = needsToken(config) ? await tokens.read() : undefined
+    if (needsToken(config) && !token) return askToken()
+    const before = engine
+    await before?.stop()
+    engine = new Engine({ resources, data, config, token, keys: before?.keys, onStatus: tell })
+    engine.onCrash = onCrash
+    await engine.start()
+    if (!background || !ready) await getContent()
+    ready = true
+    if (leaving) return
+    phase = 'working'
+    if (background && before?.origin === engine.origin && isAdmin(win.webContents.getURL())) {
+      await signIn()
+      // The page was being loaded while there was nobody to answer.
+      if (pageMissing) await win.loadURL(win.webContents.getURL())
+    } else await openAdmin()
+    setNotice('')
+    clearInterval(timer)
+    timer = setInterval(() => void saveByItself(), SAVE_EVERY)
+  } catch (error) {
+    if (leaving) return note(error)
+    if (!background) return fail(error)
+    note(error)
+    phase = 'problem'
+    const { response } = await dialog.showMessageBox(win, { type: 'warning', message: 'Một phần của app chưa mở lại được.', detail: `${explain(error)}\n\nNội dung đã lưu vẫn còn trên máy. Trang đang mở chưa lưu được cho tới khi app chạy lại.`, buttons: ['Mở lại app', 'Để sau'], defaultId: 0, cancelId: 1 })
+    if (response === 0) setTimeout(() => void start(), 0)
+  }
+}
+
+let pageMissing = false
+const watchPage = () => {
+  // "Back" must not lead to the opening screen.
+  win.webContents.on('did-navigate', (_event, url) => {
+    const history = win.webContents.navigationHistory
+    const at = history.getActiveIndex()
+    if (isAdmin(url) && at > 0 && isUi(history.getEntryAtIndex(at - 1).url)) history.clear()
+  })
+  win.webContents.on('did-fail-load', (_event, code, _text, _url, isMainFrame) => {
+    if (isMainFrame && code !== -3) pageMissing = true
+  })
+  win.webContents.on('did-finish-load', () => {
+    if (win.webContents.getURL().startsWith('http') || isUi(win.webContents.getURL())) pageMissing = false
+  })
+}
+
+/** Newest content first. Without a network, or with a code that has run out, people still work; only a Mac with nothing on it cannot. */
 async function getContent() {
   show('loading', 'Đang xem có nội dung mới không…')
   const empty = await engine.isEmpty()
@@ -196,11 +311,15 @@ async function getContent() {
     if (empty) show('loading', 'Đang tải nội dung về máy. Lần đầu mất vài phút…')
     state = await engine.compare()
   } catch (error) {
-    if (empty || error?.kind === 'denied') throw error
+    if (empty || leaving) throw error
+    note(error)
+    const denied = error?.kind === 'denied'
     void dialog.showMessageBox(win, {
       type: 'info',
-      message: 'Đang làm việc không có mạng.',
-      detail: `${explain(error)}\n\nBạn vẫn viết và sửa bình thường. Khi có mạng lại, app tự cất nội dung và bạn đăng website được.`,
+      message: denied ? 'Mã kích hoạt không dùng được nữa.' : 'Đang làm việc không có mạng.',
+      detail: denied
+        ? 'Bạn vẫn viết và sửa bình thường trên máy này. Để cất nội dung và đăng website, xin mã mới rồi vào menu DeeDee Studio → Đổi mã kích hoạt.'
+        : `${explain(error)}\n\nBạn vẫn viết và sửa bình thường. Khi có mạng lại, app tự cất nội dung và bạn đăng website được.`,
     })
     return
   }
@@ -215,80 +334,109 @@ async function askConflict() {
   const { response } = await dialog.showMessageBox(win, {
     type: 'warning',
     message: 'Máy này và một máy khác cùng sửa nội dung.',
-    detail: 'Chọn bản muốn dùng tiếp. Bản còn lại vẫn được giữ trong kho để lấy lại khi cần.',
+    detail: 'Chọn bản muốn dùng tiếp. Bản còn lại được cất riêng trong kho; cần lấy lại thì nhờ người quản lý website.',
     buttons: ['Dùng bản của máy khác', 'Giữ bản của máy này', 'Để sau'],
-    defaultId: 0,
+    defaultId: 2,
     cancelId: 2,
   })
   if (response === 0) await engine.take()
   if (response === 1) await engine.keepMine()
-  return response !== 2
 }
 
-let saving = null
-/** Keeps a safe copy of everything online. Resolves with null, or with what went wrong. */
-function save({ quiet = false } = {}) {
-  saving ??= engine
-    .save()
-    .then(
-      () => null,
-      (error) => (error.code === 'LOCKED' ? null : error),
-    )
-    .finally(() => {
-      saving = null
-    })
-  return saving.then((error) => {
-    if (!quiet && !error) void dialog.showMessageBox(win, { type: 'info', message: 'Đã cất toàn bộ nội dung lên kho an toàn.' })
-    if (!quiet && error) dialog.showErrorBox('Chưa cất được nội dung', `${explain(error)}\n\nNội dung vẫn còn nguyên trên máy này.`)
+/**
+ * Keeps a safe copy of everything online. Resolves with null, or with what went wrong.
+ * `wait`: how long to stand in line behind a publish.
+ */
+async function save({ quiet = false, wait = 0 } = {}) {
+  try {
+    await engine.save(undefined, { wait })
+  } catch (error) {
+    // By itself the app simply tries again later. Somebody who asked for it has to know.
+    if (error.code === 'LOCKED' && quiet && !wait) return null
+    note(error)
+    setNotice(`chưa cất được nội dung lên mạng (từ ${new Date().toLocaleTimeString('vi', { hour: '2-digit', minute: '2-digit' })})`)
+    if (!quiet) dialog.showErrorBox('Chưa cất được nội dung', `${explain(error)}\n\nNội dung vẫn còn nguyên trên máy này.`)
     return error
-  })
+  }
+  setNotice('')
+  if (!quiet) void dialog.showMessageBox(win, { type: 'info', message: 'Đã cất toàn bộ nội dung lên kho an toàn.' })
+  return null
 }
 
-async function takeNewest() {
+let asked = 0
+async function saveByItself() {
   if (phase !== 'working') return
+  const error = await save({ quiet: true })
+  // No network passes by itself. These two do not, and the longer people write on, the more there is to sort out.
+  if (!['behind', 'denied'].includes(error?.kind) || Date.now() - asked < 60 * 60 * 1000 || phase !== 'working') return
+  asked = Date.now()
+  if (error.kind === 'denied') {
+    void dialog.showMessageBox(win, { type: 'warning', message: 'Chưa cất được nội dung lên mạng.', detail: explain(error) })
+    return
+  }
   const { response } = await dialog.showMessageBox(win, {
-    type: 'question',
-    message: 'Lấy nội dung mới nhất về máy này?',
-    detail: 'Hãy lưu trang đang sửa trước. App sẽ mở lại trang quản trị sau khi lấy xong.',
-    buttons: ['Lấy về', 'Bỏ qua'],
+    type: 'warning',
+    message: 'Máy khác vừa cất nội dung mới hơn.',
+    detail: 'Nên xử lý ngay: càng viết tiếp trên hai máy thì càng khó gộp. App sẽ hỏi bạn muốn dùng bản nào.',
+    buttons: ['Xử lý ngay', 'Để sau'],
     defaultId: 0,
     cancelId: 1,
   })
-  if (response) return
+  if (response === 0) await takeNewest(false)
+}
+
+async function takeNewest(ask = true) {
+  if (phase !== 'working') return
+  if (ask) {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'question',
+      message: 'Lấy nội dung mới nhất về máy này?',
+      detail: 'App sẽ đóng trang đang sửa, rồi mở lại trang quản trị sau khi lấy xong.',
+      buttons: ['Lấy về', 'Bỏ qua'],
+      defaultId: 0,
+      cancelId: 1,
+    })
+    if (response || phase !== 'working') return
+  }
+  // Nobody writes while the content changes underneath.
+  if (!(await leavePages('Đang lấy nội dung mới nhất…'))) return
+  phase = 'taking'
   try {
     const state = await engine.compare()
     if (state === 'behind') await engine.take()
-    else if (state === 'conflict') {
-      if (!(await askConflict())) return
-    } else {
-      void dialog.showMessageBox(win, { type: 'info', message: 'Máy này đã có nội dung mới nhất.' })
-      return
-    }
-    await openAdmin()
+    else if (state === 'conflict') await askConflict()
+    else void dialog.showMessageBox(win, { type: 'info', message: 'Máy này đã có nội dung mới nhất.' })
+    setNotice('')
   } catch (error) {
-    dialog.showErrorBox('Chưa lấy được nội dung', error.code === 'LOCKED' ? 'Đang đăng website. Đợi xong rồi thử lại.' : `${explain(error)}\n\nNội dung vẫn còn nguyên trên máy này.`)
+    note(error)
+    if (!leaving) dialog.showErrorBox('Chưa lấy được nội dung', error.code === 'LOCKED' ? error.message : `${explain(error)}\n\nNội dung vẫn còn nguyên trên máy này.`)
   }
+  if (!leaving) await backToWork()
 }
 
+/** The code in use stays until a new one has been checked. */
+function askToken() {
+  phase = 'asking'
+  show('activate', '', { cancel: ready })
+}
 async function changeToken() {
-  if (!needsToken(config)) return
-  const { response } = await dialog.showMessageBox(win, { type: 'question', message: 'Đổi mã kích hoạt?', detail: 'App sẽ hỏi mã mới. Nội dung trên máy giữ nguyên.', buttons: ['Đổi mã', 'Bỏ qua'], cancelId: 1 })
-  if (response) return
-  await tokens.clear()
-  await start()
+  if (!needsToken(config) || !['working', 'problem'].includes(phase)) return
+  const { response } = await dialog.showMessageBox(win, { type: 'question', message: 'Đổi mã kích hoạt?', detail: 'App sẽ hỏi mã mới. Mã đang dùng và nội dung trên máy giữ nguyên cho tới khi mã mới được nhận.', buttons: ['Đổi mã', 'Bỏ qua'], cancelId: 1 })
+  if (response || !(await leavePages('Đang mở…'))) return
+  askToken()
 }
 
 /** A part stopped by itself: start again, but not for ever. */
 function onCrash(name, code) {
-  console.error(`${name} dừng (${code})`)
-  if (phase !== 'working') return
+  note(`${name} dừng (${code})`)
+  if (leaving || opening || !['working', 'taking'].includes(phase)) return
   restarts = [...restarts.filter((t) => Date.now() - t < 5 * 60 * 1000), Date.now()]
   if (restarts.length > 3) {
-    phase = 'opening'
-    show('problem', 'Một phần của app dừng nhiều lần. Nội dung đã lưu vẫn còn trên máy.')
+    phase = 'problem'
+    void dialog.showMessageBox(win, { type: 'warning', message: 'Một phần của app dừng nhiều lần.', detail: 'Nội dung đã lưu vẫn còn trên máy. Thoát app rồi mở lại; vẫn lỗi thì gửi thư mục nhật ký cho người quản lý website.' })
     return
   }
-  void start()
+  void start({ background: true })
 }
 
 // ---- leaving -------------------------------------------------------------------------------------------------
@@ -301,43 +449,63 @@ const publishing = async () => {
     return false
   }
 }
+const within = (work, ms, message) => {
+  let late
+  return Promise.race([work, new Promise((_done, reject) => (late = setTimeout(reject, ms, new Error(message))))]).finally(() => clearTimeout(late))
+}
 
 async function leave() {
-  if (phase === 'closing' || phase === 'done') return
-  const wasWorking = phase === 'working'
-  if (wasWorking && (await publishing())) {
+  if (leaving || phase === 'done') return
+  leaving = true
+  let cutOff = false
+  if (phase === 'working' && (await publishing())) {
     const { response } = await dialog.showMessageBox(win, { type: 'question', message: 'Website đang được đăng.', detail: 'Đợi vài giây cho xong rồi hãy thoát. Thoát ngay thì website giữ bản cũ.', buttons: ['Đợi', 'Thoát ngay'], defaultId: 0, cancelId: 0 })
-    if (response === 0) return
+    if (response === 0) {
+      leaving = false
+      return
+    }
+    cutOff = true
   }
-  phase = 'closing'
-  for (const other of BrowserWindow.getAllWindows()) if (other !== win) other.close()
-  if (wasWorking) {
-    // Leaves the page the normal way, so that unsaved work is asked about.
-    await win.loadFile(ui).catch(() => {})
-    if (phase !== 'closing') return
-    show('loading', 'Đang cất nội dung trước khi thoát…')
-    let late
-    const error = await Promise.race([save({ quiet: true }), new Promise((done) => (late = setTimeout(done, 90_000, new Error('Mạng quá chậm.'))))])
-    clearTimeout(late)
-    if (error) {
+  if (!(await leavePages(ready ? 'Đang cất nội dung trước khi thoát…' : 'Đang thoát…'))) {
+    leaving = false
+    return
+  }
+  clearInterval(timer)
+  if (ready) {
+    try {
+      // A part may just be starting again.
+      if (opening) await within(opening, 60_000, 'App mở lại quá lâu.')
+      if (cutOff) await engine.stopAdmin()
+      const error = await within(save({ quiet: true, wait: 60_000 }), 90_000, 'Mạng quá chậm.')
+      if (error) throw error
+    } catch (error) {
       await dialog.showMessageBox(win, { type: 'info', message: 'Chưa cất được nội dung lên mạng.', detail: `${explain(error)}\n\nNội dung vẫn còn nguyên trên máy này. Lần mở app tới sẽ cất tiếp.`, buttons: ['Thoát'] })
     }
   }
-  await engine?.stop().catch(() => {})
+  await engine?.stop().catch(note)
   phase = 'done'
   app.exit(0)
 }
 app.on('before-quit', (event) => {
   if (phase === 'done') return
   event.preventDefault()
-  void leave()
+  leave().catch((error) => {
+    note(error)
+    leaving = false
+  })
 })
 app.on('window-all-closed', () => app.quit())
 
 // ---- menu ----------------------------------------------------------------------------------------------------
 
 const working = (work) => () => {
-  if (phase === 'working') void work()
+  if (phase === 'working' && !leaving) void work()
+  else if (!leaving) void dialog.showMessageBox(win, { type: 'info', message: 'App chưa sẵn sàng.', detail: 'Đợi trang quản trị mở xong rồi thử lại.' })
+}
+function goBack() {
+  const contents = BrowserWindow.getFocusedWindow()?.webContents
+  const history = contents?.navigationHistory
+  if (history?.canGoBack() && !isUi(history.getEntryAtIndex(history.getActiveIndex() - 1).url)) history.goBack()
 }
 const menu = () =>
   Menu.buildFromTemplate([
@@ -346,11 +514,11 @@ const menu = () =>
       submenu: [
         { role: 'about', label: 'Về DeeDee Studio' },
         { type: 'separator' },
-        { id: 'save', label: 'Cất nội dung ngay', click: working(() => save()) },
+        { id: 'save', label: 'Cất nội dung ngay', click: working(() => save({ wait: 120_000 })) },
         { id: 'take', label: 'Lấy nội dung mới nhất…', click: working(takeNewest) },
         { type: 'separator' },
         { label: 'Đổi mã kích hoạt…', click: () => void changeToken() },
-        { label: 'Mở thư mục nhật ký', click: () => void shell.openPath(path.join(data, 'logs')) },
+        { label: 'Mở thư mục nhật ký', click: () => void shell.openPath(logs) },
         { type: 'separator' },
         { role: 'hide', label: 'Ẩn DeeDee Studio' },
         { role: 'quit', label: 'Thoát DeeDee Studio' },
@@ -372,8 +540,8 @@ const menu = () =>
     {
       label: 'Xem',
       submenu: [
-        { label: 'Trang chính của quản trị', accelerator: 'CmdOrCtrl+Shift+H', click: working(() => win.loadURL(`${engine.origin}/admin`)) },
-        { label: 'Quay lại', accelerator: 'CmdOrCtrl+[', click: () => BrowserWindow.getFocusedWindow()?.webContents.navigationHistory.goBack() },
+        { label: 'Trang chính của quản trị', accelerator: 'CmdOrCtrl+Shift+H', click: working(() => win.loadURL(`${engine.origin}/admin`).catch(() => {})) },
+        { id: 'back', label: 'Quay lại', accelerator: 'CmdOrCtrl+[', click: goBack },
         { role: 'reload', label: 'Tải lại' },
         { type: 'separator' },
         { role: 'zoomIn', label: 'Phóng to' },
@@ -387,8 +555,8 @@ const menu = () =>
     { label: 'Cửa sổ', submenu: [{ role: 'minimize', label: 'Thu xuống' }, { role: 'close', label: 'Đóng cửa sổ' }] },
   ])
 
-process.on('uncaughtException', (error) => console.error(error))
-process.on('unhandledRejection', (error) => console.error(error))
+process.on('uncaughtException', note)
+process.on('unhandledRejection', note)
 
 void app.whenReady().then(() => {
   // Text can be copied and videos can fill the screen; camera, microphone, location and the rest stay off.
@@ -397,5 +565,6 @@ void app.whenReady().then(() => {
   }
   Menu.setApplicationMenu(menu())
   createWindow()
+  watchPage()
   void start()
 })

@@ -24,7 +24,7 @@ export async function lock(dir, wait = 0) {
         alive = false
       }
       if (alive) {
-        if (Date.now() >= until) throw Object.assign(new Error(`Đang có một lượt đăng khác (pid ${pid}).`), { code: 'LOCKED' })
+        if (Date.now() >= until) throw Object.assign(new Error('Đang đăng hoặc cất nội dung. Đợi xong rồi thử lại.'), { code: 'LOCKED' })
         await new Promise((done) => setTimeout(done, 200))
         continue
       }

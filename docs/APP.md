@@ -20,9 +20,9 @@ App trên Mac để sửa và đăng website. Không cần máy chủ, không c�
 | Đưa lên web | **Đăng website**. App báo "Khách đang xem bản mới nhất" khi xong |
 | Lấy lại bản web cũ | **Quay lại bản này** trong danh sách bản đã đăng |
 
-App tự cất nội dung lên kho riêng mỗi 10 phút, khi đăng và khi thoát. Mất mạng vẫn viết được; có mạng lại app cất tiếp.
+App tự cất nội dung lên kho riêng mỗi 10 phút, khi đăng và khi thoát. Mất mạng vẫn viết được; có mạng lại app cất tiếp. Khi chưa cất được, tên cửa sổ ghi "chưa cất được nội dung lên mạng" kèm giờ.
 
-**Hai người cùng làm:** mỗi lần mở, app tự lấy bản mới nhất. Nếu hai máy sửa cùng lúc, app hỏi giữ bản nào; bản kia vẫn nằm trong kho. Nên thống nhất mỗi lúc một người sửa.
+**Hai người cùng làm:** mỗi lần mở, app tự lấy bản mới nhất. Nếu hai máy sửa cùng lúc, app báo và hỏi dùng bản nào. App không gộp hai bản: bản không được chọn cất riêng trong kho, muốn lấy lại phải nhờ người quản lý. Vì vậy nên thống nhất mỗi lúc một người sửa.
 
 **Chưa có trong app:** xem khách gửi form. Form trên web cần một dịch vụ luôn bật.
 
@@ -35,7 +35,9 @@ App tự cất nội dung lên kho riêng mỗi 10 phút, khi đăng và khi tho
 | Mã kích hoạt | GitHub → Settings → Developer settings → Fine-grained tokens. Chỉ chọn hai repo trên, quyền **Contents: Read and write**, đặt ngày hết hạn. Mỗi người một mã; ai nghỉ thì xoá mã của người đó |
 | Cho Google tìm thấy | `"searchable": true` khi thay web thật |
 
-Mã nằm trong Keychain của máy người dùng, không nằm trong app hay nhật ký.
+Mã được mã hoá bằng Keychain của máy người dùng, không nằm trong app hay nhật ký. Khi app chạy, các tiến trình của app giữ mã trong bộ nhớ, nên chương trình khác chạy cùng tài khoản Mac đọc được. Vì vậy chỉ cấp mã cho hai repo này và luôn đặt ngày hết hạn.
+
+**Lấy lại bản không được chọn:** mỗi bản là một nhánh `may-nay-<giờ UTC>` trong repo nội dung. Bản cũ hơn thì nằm trong lịch sử của nhánh `main`. Nội dung là tệp chữ trong `data/`, ảnh trong `media/`: mở nhánh đó trên GitHub để chép lại phần cần.
 
 Giới hạn của GitHub Pages: cả web 1 GB (đang khoảng 280 MB), mỗi tệp 100 MB. App chặn trước và báo rõ.
 

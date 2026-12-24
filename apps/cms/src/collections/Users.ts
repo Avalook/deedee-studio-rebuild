@@ -17,7 +17,9 @@ export const Users: CollectionConfig = {
   auth: {
     // The app signs in by itself; a session that ends halfway through a page would only get in the way.
     ...(DESKTOP ? { tokenExpiration: 30 * 24 * 3600 } : {}),
-    maxLoginAttempts: 10,
+    // In the app the password is random and new on every start, so it cannot be guessed; but any web page could use up
+    // the attempts and lock the app out.
+    maxLoginAttempts: DESKTOP ? 1_000_000_000 : 10,
     lockTime: 10 * 60 * 1000,
     // Over HTTPS the login cookie must never travel in clear text.
     cookies: { secure: Boolean(process.env.PUBLIC_CMS_URL?.startsWith('https://')), sameSite: 'Lax' },

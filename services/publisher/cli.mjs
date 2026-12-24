@@ -27,6 +27,7 @@ const ROOT = process.env.DD_ROOT || path.resolve(path.dirname(fileURLToPath(impo
 const VAR = process.env.DD_VAR || path.join(ROOT, 'var')
 const MEDIA = path.join(VAR, 'media')
 const BUILD_TIMEOUT_MS = 10 * 60 * 1000
+const HELD = process.env.DD_LOCK_HELD === '1'
 
 /** rename() over an existing symlink is atomic: readers see the old site or the new one. */
 async function point(link, target) {
@@ -211,7 +212,8 @@ try {
   if (!values.id || !['publish', 'preview', 'rollback'].includes(command)) {
     throw new Error('Dùng: cli.mjs publish|preview|rollback --id <id>')
   }
-  await lock(VAR, process.env.DD_DESKTOP === '1' ? 120_000 : 0)
+  // In the app the admin holds the lock for this process.
+  if (!HELD) await lock(VAR)
   locked = true
   result = { ok: true, ...(command === 'rollback' ? await rollback(values.id) : await build(command, values.id)) }
 } catch (error) {
@@ -226,6 +228,6 @@ try {
     await rm(path.join(VAR, 'pages-copy'), { recursive: true, force: true }).catch(() => {})
   }
 } finally {
-  if (locked) await unlock(VAR)
+  if (locked && !HELD) await unlock(VAR)
 }
 console.log(`\n${JSON.stringify(result)}`)

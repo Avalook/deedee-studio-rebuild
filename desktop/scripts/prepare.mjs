@@ -46,6 +46,11 @@ function makeAdmin() {
   renameSync(path.join(work, 'apps/cms/.next/standalone'), target)
   cpSync(path.join(work, 'apps/cms/.next/static'), path.join(target, 'apps/cms/.next/static'), { recursive: true })
   if (!existsSync(path.join(target, 'apps/cms/server.js'))) throw new Error('Thiếu server.js của trang quản trị.')
+  // Next notes down where it was built. Other people's Macs have no such folder, so the tests must not either.
+  for (const name of ['server.js', '.next/required-server-files.json']) {
+    const file = path.join(target, 'apps/cms', name)
+    writeFileSync(file, readFileSync(file, 'utf8').replaceAll(work, '/app').replaceAll(repo, '/app'))
+  }
   rmSync(work, { recursive: true, force: true })
 }
 
@@ -57,6 +62,8 @@ function makeBuilder() {
   // would bring the admin's packages as well, so this one keeps pnpm's own (relative links into node_modules/.pnpm).
   install(target, '--prod', '--filter', '@dd/web...', '--filter', '@dd/publisher', '--filter', '@dd/static')
   rmSync(path.join(target, 'apps/web/fixtures'), { recursive: true, force: true })
+  // Command shortcuts with this machine's paths in them; the app starts everything by its real file.
+  run('find', [target, '-type', 'd', '-name', '.bin', '-prune', '-exec', 'rm', '-rf', '{}', '+'])
   const hash = createHash('sha256').update(read('git', ['rev-parse', 'HEAD'], { cwd: repo })).update(String(Date.now())).digest('hex').slice(0, 10)
   writeFileSync(path.join(target, 'BUILD'), `${JSON.parse(readFileSync(path.join(desktop, 'package.json'), 'utf8')).version}-${hash}\n`)
 }
