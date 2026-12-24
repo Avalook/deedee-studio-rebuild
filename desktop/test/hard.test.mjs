@@ -56,12 +56,16 @@ test('ổ đĩa đầy: báo rõ, không hỏng nội dung, dọn chỗ xong th�
   // Fill it up, down to the last few megabytes.
   const ballast = path.join(disk, 'ballast')
   sh('sh', '-c', `dd if=/dev/zero of='${ballast}' bs=1m 2>/dev/null || true`)
-  truncateSync(ballast, statSync(ballast).size - 4 * 1024 * 1024)
-  const failed = await c.job('publish').catch((error) => ({ status: 'failed', error: error.message }))
-  assert.equal(failed.status, 'failed')
-  assert.match(failed.error, /Ổ đĩa đã đầy|500/)
-  console.log('   báo:', failed.error?.split('\n')[0].slice(0, 160))
-  assert.equal(onlineId(w), first.id)
+  // With more or less room left, it runs out at another step of the work.
+  for (const left of [24, 4, 2, 1]) {
+    truncateSync(ballast, statSync(ballast).size - left * 1024 * 1024)
+    const failed = await c.job('publish').catch((error) => ({ status: 'failed', error: error.message }))
+    console.log(`   còn ${left} MB:`, failed.error?.split('\n')[0].slice(0, 160))
+    assert.equal(failed.status, 'failed')
+    assert.match(failed.error, /Ổ đĩa đã đầy|500/)
+    assert.equal(onlineId(w), first.id)
+    sh('sh', '-c', `dd if=/dev/zero bs=1m 2>/dev/null >> '${ballast}' || true`)
+  }
   rmSync(ballast)
   const again = makeEngine(w, 'm', { data: path.join(disk, 'app') })
   await e.stop()

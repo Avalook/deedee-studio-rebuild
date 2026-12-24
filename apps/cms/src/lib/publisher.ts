@@ -113,8 +113,12 @@ export async function startJob(
         result = await runCli([action, '--id', id])
       }
     } catch (e) {
-      result = { ok: false, error: e instanceof Error ? e.message : String(e), log: '' }
+      const text = e instanceof Error ? e.message : String(e)
+      // The same words as in services/publisher/cli.mjs.
+      const full = /ENOSPC|No space left/i.test(text)
+      result = { ok: false, error: full ? 'Ổ đĩa đã đầy. Xoá bớt tệp trên máy rồi thử lại.' : text, log: text }
       await rm(path.join(VAR_DIR, 'preview-builds', id), { recursive: true, force: true })
+      if (full) await rm(path.join(VAR_DIR, 'releases', id), { recursive: true, force: true })
     } finally {
       await release()
     }
