@@ -1,6 +1,6 @@
 // Long use, a full disk, and a connection that breaks in the middle of sending.
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, test } from 'node:test'
 
@@ -53,18 +53,16 @@ test('ổ đĩa đầy: báo rõ, không hỏng nội dung, dọn chỗ xong th�
   const first = await c.job('publish')
   assert.equal(first.status, 'live', first.error)
   const post = await firstPost(c)
-  // Fill it up, down to the last few megabytes.
   const ballast = path.join(disk, 'ballast')
-  sh('sh', '-c', `dd if=/dev/zero of='${ballast}' bs=1m 2>/dev/null || true`)
-  // With more or less room left, it runs out at another step of the work.
-  for (const left of [24, 4, 2, 1]) {
-    truncateSync(ballast, statSync(ballast).size - left * 1024 * 1024)
+  const room = () => Math.floor((statfsSync(disk).bavail * statfsSync(disk).bsize) / 1024 / 1024)
+  // With more or less room left, it runs out at another step of the work. Never quite full: then nothing can be deleted either.
+  for (const left of [24, 12, 6, 3]) {
+    if (room() > left) sh('sh', '-c', `dd if=/dev/zero bs=1m count=${room() - left} 2>/dev/null >> '${ballast}' || true`)
     const failed = await c.job('publish').catch((error) => ({ status: 'failed', error: error.message }))
     console.log(`   còn ${left} MB:`, failed.error?.split('\n')[0].slice(0, 160))
     assert.equal(failed.status, 'failed')
     assert.match(failed.error, /Ổ đĩa đã đầy|500/)
     assert.equal(onlineId(w), first.id)
-    sh('sh', '-c', `dd if=/dev/zero bs=1m 2>/dev/null >> '${ballast}' || true`)
   }
   rmSync(ballast)
   const again = makeEngine(w, 'm', { data: path.join(disk, 'app') })
