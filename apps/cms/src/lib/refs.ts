@@ -11,6 +11,16 @@ export function collectStrings(value: unknown, out: Set<string> = new Set()): Se
 
 const COLLECTIONS = ['projects', 'posts', 'testimonials', 'partners', 'pages', 'templates', 'media'] as const
 
+const NAMES: Record<(typeof COLLECTIONS)[number], string> = {
+  projects: 'Dự án',
+  posts: 'Bài viết',
+  testimonials: 'Nhận xét',
+  partners: 'Đối tác',
+  pages: 'Trang',
+  templates: 'Mẫu',
+  media: 'Ảnh',
+}
+
 /** Where is this media used, in either the published or the newest draft content? */
 export async function findReferences(
   req: PayloadRequest,
@@ -38,7 +48,7 @@ export async function findReferences(
         if (collection === 'media' && doc.id === mediaId) continue
         if (uses(doc)) {
           const label = doc.title?.vi ?? doc.name ?? doc.author ?? doc.filename ?? doc.id
-          found.add(`${collection}: ${label}`)
+          found.add(`${NAMES[collection]}: ${label}`)
         }
       }
     }
@@ -48,7 +58,7 @@ export async function findReferences(
     if (!req.payload.collections[collection].config.versions) continue
     const { docs } = await req.payload.findVersions({ collection, depth: 0, locale: 'all', pagination: false, req })
     for (const { version, parent } of docs as unknown as { version: Record<string, any>; parent: unknown }[]) {
-      if (uses(version)) found.add(`${collection}: ${version.title?.vi ?? version.name ?? version.author ?? parent} (phiên bản cũ)`)
+      if (uses(version)) found.add(`${NAMES[collection]}: ${version.title?.vi ?? version.name ?? version.author ?? parent} (phiên bản cũ)`)
     }
   }
   if (req.payload.config.globals.find((g) => g.slug === 'settings')?.versions) {

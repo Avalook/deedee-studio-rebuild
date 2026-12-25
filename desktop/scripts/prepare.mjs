@@ -52,8 +52,13 @@ function makeAdmin() {
   if (WIN) copyFollowing(path.join(work, 'apps/cms/.next/standalone'), target)
   else renameSync(path.join(work, 'apps/cms/.next/standalone'), target)
   // Next sees what the picture library asks for, but not the libraries that Windows loads along with it.
-  for (const name of readdirSync(path.join(work, 'node_modules/@img'))) copyFollowing(path.join(work, 'node_modules/@img', name), path.join(target, 'node_modules/@img', name))
+  // There can be two versions of it, each with its own folder.
+  for (const folder of [...find(target, (entry) => entry.isDirectory() && entry.name === '@img')]) {
+    const whole = path.join(work, path.relative(target, folder))
+    if (existsSync(whole)) for (const name of readdirSync(whole)) copyFollowing(path.join(whole, name), path.join(folder, name))
+  }
   cpSync(path.join(work, 'apps/cms/.next/static'), path.join(target, 'apps/cms/.next/static'), { recursive: true })
+  run(process.execPath, ['-e', "require('sharp')"], { cwd: path.join(target, 'apps/cms') })
   if (!existsSync(path.join(target, 'apps/cms/server.js'))) throw new Error('Thiếu server.js của trang quản trị.')
   // Next notes down where it was built. Other people's Macs have no such folder, so the tests must not either.
   for (const name of ['server.js', '.next/required-server-files.json']) {

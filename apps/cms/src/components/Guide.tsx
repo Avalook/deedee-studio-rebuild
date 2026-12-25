@@ -112,7 +112,7 @@ const DETAIL: Topic[] = [
       <><b>Ngày đăng</b> quyết định thứ tự: bài mới đứng trước.</>,
       <><b>Nhóm ở trang Tin tức</b>: Hoạt động, Góc chuyên gia hoặc Kiến thức.</>,
       <>Kéo khối ở lề trái để đổi thứ tự các phần trong bài.</>,
-      <>Mục <b>SEO</b>: tiêu đề, mô tả và ảnh hiện khi chia sẻ link. Để trống thì web tự lấy từ bài.</>,
+      <>Mục <b>Khi hiện trên Google và mạng xã hội</b>: tiêu đề, mô tả và ảnh hiện khi chia sẻ link. Để trống thì web tự lấy từ bài.</>,
     ],
     links: [POSTS],
   },
@@ -192,7 +192,7 @@ const DETAIL: Topic[] = [
     id: 'ban-cu',
     title: 'Lấy lại bản cũ',
     notes: [
-      <>Một bài, dự án: mở <b>Danh sách phiên bản</b>, chọn bản cũ, bấm khôi phục, duyệt rồi đăng.</>,
+      <>Một bài, dự án: mở <b>Danh sách phiên bản</b>, chọn bản cũ, bấm khôi phục. Bản cũ đã từng duyệt thì thành “Đã duyệt” ngay, chỉ còn bấm <b>Đăng website</b>.</>,
       <>Một trang kéo thả: bấm <b>Thêm</b>, <b>Phiên bản</b>, rồi <b>Khôi phục</b>. Bản này thành nháp, muốn lên web thì duyệt và đăng.</>,
       <>Cả website: trang chính, <b>Các lần đăng trước</b>, bấm <b>Quay lại bản này</b>. Việc này chỉ đổi web đang hiện; nội dung trong app vẫn là bản mới, nên lần đăng sau sẽ lên bản mới.</>,
     ],

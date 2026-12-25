@@ -80,6 +80,39 @@ function fill(editor: Editor, stored: Stored | undefined) {
   editor.setStyle(stored?.css ?? '')
 }
 
+const SAVED = 'Đã lưu nháp.'
+
+/**
+ * Text from Word or a website brings its own fonts, colours and boxes. Only the words come in, with bold, italics,
+ * links and line breaks, so that they look like the rest of the page.
+ */
+function pastePlain(event: ClipboardEvent) {
+  const target = event.target as HTMLElement | null
+  const data = event.clipboardData
+  const holder = target?.closest?.('[contenteditable=true]')
+  if (!holder || !data) return
+  event.preventDefault()
+  event.stopPropagation()
+  const safe = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  const words = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) return safe(node.textContent!.replace(/\s+/g, ' '))
+    if (!(node instanceof Element) || /^(style|script|title|meta|link|xml)$/i.test(node.tagName)) return ''
+    if (node.tagName === 'BR') return '<br>'
+    const inner = [...node.childNodes].map(words).join('')
+    if (!inner.trim()) return inner
+    if (/^(B|STRONG)$/.test(node.tagName)) return `<strong>${inner}</strong>`
+    if (/^(I|EM)$/.test(node.tagName)) return `<em>${inner}</em>`
+    const href = node.tagName === 'A' ? (node.getAttribute('href') ?? '') : ''
+    if (/^(https?:|mailto:|tel:)/i.test(href)) return `<a href="${safe(href)}">${inner}</a>`
+    return /^(P|DIV|LI|TR|H[1-6]|BLOCKQUOTE)$/.test(node.tagName) ? `${inner.trim()}<br>` : inner
+  }
+  const html = data.getData('text/html')
+  const clean = html
+    ? words(new DOMParser().parseFromString(html, 'text/html').body).trim()
+    : data.getData('text/plain').trim().split(/\r?\n/).map(safe).join('<br>')
+  holder.ownerDocument.execCommand('insertHTML', false, clean.replace(/(?:\s*<br>\s*)+$/, ''))
+}
+
 /** Show the site's header and footer around the page being built. They are pictures: not selectable, not saved. */
 function showChrome(editor: Editor, ctx: Ctx) {
   const root = editor.getWrapper()?.getEl()
@@ -160,6 +193,7 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
         setNote({ bad: true, text: kind === 'video' ? 'Hãy chọn một video.' : 'Hãy chọn một ảnh.' })
         return
       }
+      setNote(null)
       done(id)
     }
     drawerRef.current.openDrawer()
@@ -244,8 +278,19 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
         editor!.Panels.getButton('views', 'open-blocks')?.set('active', true)
         editor!.runCommand('sw-visibility')
         // The settings on the right follow an undo as well.
-        editor!.on('undo redo', () => editor!.getSelected()?.getTraits().forEach((trait) => trait.targetUpdated()))
-        editor!.on('update', () => (dirty.current = true))
+        // (A box that has shown the old words twice in a row sees no change by itself, so each is told to look again.)
+        editor!.on('undo redo', () => {
+          for (const trait of editor!.getSelected()?.getTraits() ?? []) {
+            trait.targetUpdated()
+            trait.trigger('change:value', trait, trait.get('value'), { fromTarget: 1 })
+          }
+          setHeader(headerOf(editor!.getWrapper()?.getAttributes()[HEADER_ATTR]))
+          showChrome(editor!, ctx.current)
+        })
+        editor!.on('update', () => {
+          dirty.current = true
+          setNote((now) => (now?.text === SAVED ? null : now))
+        })
         void loadTemplates(editor!)
         setReady(true)
       })
@@ -308,7 +353,7 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
       // A backup that has not been brought back yet stays until the person decides.
       if (!recoverable) localStorage.removeItem(backupKey)
       const what = separate ? `bản ${locale.toUpperCase()}` : 'trang (cả VI và EN)'
-      const done = approve ? `Đã lưu và duyệt đăng ${what}. Bấm "Đăng website" để đưa lên.` : 'Đã lưu nháp.'
+      const done = approve ? `Đã lưu và duyệt đăng ${what}. Bấm "Đăng website" để đưa lên.` : SAVED
       setNote(
         broken.length
           ? { bad: true, text: `${done} NHƯNG có link không dẫn tới trang nào: ${broken.join(', ')}. Sửa trước khi đăng, nếu không cả lần đăng sẽ bị dừng.` }
@@ -335,7 +380,10 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
       saveNow.current()
     }
     const editor = editorRef.current!
-    const inside = () => editor.Canvas.getDocument()?.addEventListener('keydown', press)
+    const inside = () => {
+      editor.Canvas.getDocument()?.addEventListener('keydown', press)
+      editor.Canvas.getDocument()?.addEventListener('paste', pastePlain, true)
+    }
     document.addEventListener('keydown', press)
     inside()
     editor.on('canvas:frame:load', inside)
@@ -392,10 +440,15 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
     }
   }
 
-  const goTo = (next: Locale) => {
+  const goTo = (next: Locale, fresh = false) => {
     setLocale(next)
     load(editorRef.current!, next)
-    setTimeout(() => editorRef.current && showChrome(editorRef.current, ctx.current), 300)
+    setTimeout(() => {
+      if (!editorRef.current) return
+      showChrome(editorRef.current, ctx.current)
+      // Putting the saved page on the canvas is not a change by the person.
+      if (!fresh) dirty.current = false
+    }, 300)
   }
 
   const switchLocale = (next: Locale) => {
@@ -408,13 +461,15 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
     if (dirty.current) return setNote({ bad: true, text: 'Hãy bấm "Lưu nháp" trước, rồi mới tách bố cục tiếng Anh.' })
     if (!window.confirm('Tạo bố cục riêng cho tiếng Anh? Từ đó sửa bố cục tiếng Việt sẽ không tự đổi bản tiếng Anh.')) return
     setSeparate(true)
-    goTo('en')
+    goTo('en', true)
     bakeEnglish(editorRef.current!)
     dirty.current = true
     setNote({ text: 'Đang soạn bố cục riêng cho tiếng Anh. Bấm "Lưu nháp" để giữ lại.' })
   }
 
   const merge = async () => {
+    // Unsaved Vietnamese work would be replaced by the saved page. Unsaved English work is being thrown away anyway.
+    if (dirty.current && locale === 'vi') return setNote({ bad: true, text: 'Hãy bấm "Lưu nháp" trước, rồi mới dùng chung bố cục.' })
     if (!window.confirm('Bỏ bố cục riêng của tiếng Anh, quay về dùng chung bố cục tiếng Việt? Bố cục riêng còn lấy lại được ở "Phiên bản".')) return
     try {
       if (designs.current.en) await post({ locale: 'en', remove: true })

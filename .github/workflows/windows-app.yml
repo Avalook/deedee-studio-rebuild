@@ -71,7 +71,7 @@ jobs:
           - { name: lam-viec, files: 'work access photo' }
           - { name: cua-so, files: 'window' }
           - { name: nguoi-dung, files: 'person code' }
-          - { name: chuong, files: 'bell' }
+          - { name: chuong, files: 'bell studio' }
           - { name: su-co, files: 'break' }
     name: try (${{ matrix.name }})
     steps:

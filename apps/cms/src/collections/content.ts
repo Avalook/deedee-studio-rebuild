@@ -37,6 +37,9 @@ export const requiredVi = async (
   return (typeof value === 'string' && value.trim() !== '') || 'Bắt buộc (tiếng Việt)'
 }
 
+/** A video in a box for pictures would simply be missing on the website. */
+const PICTURE = { kind: { equals: 'image' } }
+
 /** "Trở về" -> "tro-ve" */
 const slugOf = (text: string) =>
   text
@@ -81,7 +84,7 @@ const blocks: Block[] = [
     slug: 'image',
     labels: { singular: 'Ảnh', plural: 'Ảnh' },
     fields: [
-      { name: 'media', label: 'Ảnh', type: 'upload', relationTo: 'media', required: true },
+      { name: 'media', label: 'Ảnh', type: 'upload', relationTo: 'media', required: true, filterOptions: PICTURE },
       { name: 'caption', label: 'Chú thích dưới ảnh', type: 'text' },
     ],
   },
@@ -105,6 +108,7 @@ const blocks: Block[] = [
 export const bodyField: Field = {
   name: 'body',
   label: 'Nội dung',
+  labels: { singular: 'khối', plural: 'khối' },
   type: 'blocks',
   localized: true,
   // Without this every block shows an empty "untitled" box that people take for something they forgot.
@@ -168,7 +172,7 @@ export const seoField: Field = {
       fields: [
         { name: 'title', label: 'Tiêu đề riêng', type: 'text', localized: true, admin: { description: 'Để trống thì dùng tiêu đề của bài.' } },
         { name: 'description', label: 'Mô tả', type: 'textarea', localized: true },
-        { name: 'image', label: 'Ảnh khi chia sẻ link', type: 'upload', relationTo: 'media' },
+        { name: 'image', label: 'Ảnh khi chia sẻ link', type: 'upload', relationTo: 'media', filterOptions: PICTURE },
       ],
     },
   ],
@@ -185,7 +189,7 @@ const localesField: Field = {
 }
 
 const title: Field = { name: 'title', label: 'Tiêu đề', type: 'text', localized: true, validate: requiredVi }
-const cover: Field = { name: 'cover', label: 'Ảnh bìa', type: 'upload', relationTo: 'media' }
+const cover: Field = { name: 'cover', label: 'Ảnh bìa', type: 'upload', relationTo: 'media', filterOptions: PICTURE }
 const order: Field = { name: 'order', label: 'Thứ tự', type: 'number', defaultValue: 0, admin: { position: 'sidebar', description: 'Số nhỏ đứng trước.' } }
 
 const content = (
@@ -215,7 +219,7 @@ export const Projects = content('projects', 'Dự án', 'title', [
   slugField(),
   { name: 'summary', label: 'Tóm tắt', type: 'textarea', localized: true },
   cover,
-  { name: 'gallery', label: 'Bộ ảnh', type: 'upload', relationTo: 'media', hasMany: true },
+  { name: 'gallery', label: 'Bộ ảnh', type: 'upload', relationTo: 'media', hasMany: true, filterOptions: PICTURE },
   { name: 'trailerUrl', label: 'Đường dẫn trailer', type: 'text' },
   {
     name: 'category',
@@ -266,13 +270,13 @@ export const Testimonials = content('testimonials', 'Nhận xét khách hàng', 
   { name: 'author', label: 'Người nói', type: 'text', required: true },
   { name: 'quote', label: 'Lời nhận xét', type: 'textarea', localized: true, validate: requiredVi },
   { name: 'role', label: 'Chức danh', type: 'text', localized: true },
-  { name: 'avatar', label: 'Ảnh đại diện', type: 'upload', relationTo: 'media' },
+  { name: 'avatar', label: 'Ảnh đại diện', type: 'upload', relationTo: 'media', filterOptions: PICTURE },
   order,
 ])
 
 export const Partners = content('partners', 'Đối tác', 'name', [
   { name: 'name', label: 'Tên', type: 'text', required: true },
-  { name: 'logo', label: 'Logo', type: 'upload', relationTo: 'media' },
+  { name: 'logo', label: 'Logo', type: 'upload', relationTo: 'media', filterOptions: PICTURE },
   { name: 'url', label: 'Website', type: 'text' },
   order,
 ])

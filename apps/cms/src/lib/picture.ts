@@ -24,8 +24,9 @@ export async function prepareUpload(file: Upload) {
   } catch {
     throw refuse(
       file.mimetype.startsWith('image/')
-        ? 'Không đọc được ảnh này: tệp bị hỏng, hoặc không phải là ảnh.'
-        : 'App chỉ nhận ảnh (JPG, PNG, WebP, GIF, HEIC) và video (MP4, WebM, MOV).',
+        ? // No commas: the admin would show each part as a message of its own.
+          'Không đọc được ảnh này. Tệp bị hỏng hoặc không phải là ảnh.'
+        : 'App chỉ nhận ảnh (JPG/PNG/WebP/GIF/HEIC) và video (MP4/WebM/MOV).',
     )
   }
   const { width = 0, height = 0, format, pages = 1 } = found
