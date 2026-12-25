@@ -17,8 +17,12 @@ App trên Mac để sửa và đăng website. Không cần máy chủ, không c�
 | Sửa bài, dự án, ảnh | Bấm mục tương ứng ở trang chính |
 | Sửa bố cục trang | Bấm tên trang, kéo thả, **Lưu & duyệt đăng** |
 | Xem trước | **Xem trước**, rồi **Mở bản xem trước** |
-| Đưa lên web | **Đăng website**. App báo "Khách đang xem bản mới nhất" khi xong |
-| Lấy lại bản web cũ | **Quay lại bản này** trong danh sách bản đã đăng |
+| Đưa lên web | **Đăng website**. Khi khách thật sự thấy bản mới (thường 1–2 phút), chuông kêu và app báo "Web đã hiện bản mới". Đăng hỏng cũng báo |
+| Lấy lại bản web cũ | Mở **Các lần đăng trước** ở cuối trang chính, bấm **Quay lại bản này** |
+
+**Đăng một bài mới:** trong bài bấm **Duyệt để đăng**, về trang chính bấm **Đăng website**. Mục **Vừa sửa** ở trang chính cho biết bài còn nháp, chờ đăng hay đã trên web; có link **Xem trên web**. Dự án nằm ở thẻ theo ô **Loại** (Originals, Long-form, Short-form, Game).
+
+**Ảnh iPhone (HEIC):** app tự đổi sang JPEG khi tải lên, bỏ luôn thông tin nơi chụp. Ảnh HEIC tải bằng bản 1.0.0 thì cần tải lại.
 
 App tự cất nội dung lên kho riêng mỗi 10 phút, khi đăng và khi thoát. Mất mạng vẫn viết được; có mạng lại app cất tiếp. Khi chưa cất được, tên cửa sổ ghi "chưa cất được nội dung lên mạng" kèm giờ.
 

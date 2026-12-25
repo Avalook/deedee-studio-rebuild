@@ -1,0 +1,13 @@
+[data-sonner-toast] [data-button] { flex: none; width: auto; height: auto; padding: 6px 12px; white-space: nowrap; }
+.dd-bell > button { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--theme-elevation-800); cursor: pointer; }
+.dd-bell > button:hover { background: var(--theme-elevation-100); }
+.dd-bell > button i { position: absolute; top: 4px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--theme-error-500); }
+#dd-bell-list { position: fixed; inset: 60px 24px auto auto; width: 320px; margin: 0; padding: 18px 20px; border: 1px solid var(--theme-elevation-150); border-radius: 12px; background: var(--theme-elevation-0); color: var(--theme-elevation-1000); box-shadow: 0 12px 40px rgb(0 0 0 / 25%); }
+#dd-bell-list ul { margin: 10px 0 14px; padding: 0; list-style: none; }
+#dd-bell-list p { margin: 10px 0; }
+#dd-bell-list li { position: relative; padding: 8px 0 8px 20px; }
+#dd-bell-list li::before { content: ''; position: absolute; left: 0; top: 15px; width: 9px; height: 9px; border-radius: 50%; background: var(--theme-elevation-300); }
+#dd-bell-list li.dd-bell__ok::before { background: var(--theme-success-500); }
+#dd-bell-list li.dd-bell__wait::before { background: var(--theme-warning-500); }
+#dd-bell-list li.dd-bell__bad::before { background: var(--theme-error-500); }
+#dd-bell-list small { display: block; font-size: 12px; color: var(--theme-elevation-600); }

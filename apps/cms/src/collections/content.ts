@@ -139,7 +139,7 @@ const content = (
 ): CollectionConfig => ({
   slug,
   labels: { singular: label, plural: label },
-  admin: { useAsTitle },
+  admin: { useAsTitle, defaultColumns: [useAsTitle, '_status', 'updatedAt'] },
   versions: { drafts: true, maxPerDoc: 30 },
   access: {
     read: loggedIn,
@@ -165,7 +165,14 @@ export const Projects = content('projects', 'Dự án', 'title', [
     type: 'select',
     required: true,
     defaultValue: 'other',
-    options: ['tvc', 'mv', 'series', 'game', 'other'],
+    options: [
+      { value: 'tvc', label: 'Short-form (phim ngắn, quảng cáo)' },
+      { value: 'mv', label: 'Short-form (MV ca nhạc)' },
+      { value: 'series', label: 'Long-form (phim dài)' },
+      { value: 'game', label: 'Game' },
+      { value: 'other', label: 'Originals' },
+    ],
+    admin: { description: 'Dự án nằm ở thẻ này trên trang Dự án của website. Trang đó mở sẵn thẻ Originals.' },
   },
   { name: 'featured', label: 'Nổi bật', type: 'checkbox', defaultValue: false },
   order,

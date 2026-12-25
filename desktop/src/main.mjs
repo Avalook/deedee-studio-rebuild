@@ -1,10 +1,11 @@
 // DeeDee Studio: one window around the website's admin. It starts everything the admin needs, signs in by itself,
 // keeps a safe copy of the content online, and puts the site online when "Đăng website" is pressed.
+import { execFile } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, safeStorage, session, shell } from 'electron'
 
 import { checkToken, needsToken, tokenStore } from './access.mjs'
 import { Engine } from './engine.mjs'
@@ -378,6 +379,61 @@ async function save({ quiet = false, wait = 0 } = {}) {
   return null
 }
 
+// ---- the bell ------------------------------------------------------------------------------------------------
+// The admin's pages show the message. This part is for somebody who is looking at another program by then.
+
+let heard // the publish that has been announced
+let listening = false
+let quietUntil = 0
+let banner // kept, or a click on it would find nobody
+
+function ring(title, body) {
+  note('chuông:', title)
+  // macOS shows banners only for apps signed with an Apple developer account, so the sound and the Dock do the work.
+  if (Notification.isSupported()) {
+    banner = new Notification({ title, body, silent: true })
+    banner.on('failed', () => {})
+    banner.on('click', () => {
+      win.show()
+      win.focus()
+    })
+    banner.show()
+  }
+  if (process.platform === 'darwin') execFile('/usr/bin/afplay', ['/System/Library/Sounds/Glass.aiff'], () => {})
+  else shell.beep()
+  if (!BrowserWindow.getFocusedWindow()) {
+    app.dock?.bounce('informational')
+    app.dock?.setBadge('1')
+  }
+}
+
+async function listen() {
+  if (listening || phase !== 'working' || leaving || Date.now() < quietUntil) return
+  listening = true
+  try {
+    const res = await session.defaultSession.fetch(`${engine.origin}/api/releases/status`, { credentials: 'include', signal: AbortSignal.timeout(8000) })
+    if (!res.ok) return
+    const { busy, online, releases } = await res.json()
+    const last = releases.find((r) => r.action !== 'preview')
+    const settled = last && !busy && last.status !== 'building' && (last.status === 'failed' || online !== false)
+    // What was online before the app was opened is no news.
+    heard ??= settled ? last.id : ''
+    if (settled && last.id !== heard) {
+      heard = last.id
+      if (last.status === 'failed') ring('Chưa đăng được website', 'Khách vẫn xem bản cũ. Mở app để xem lý do.')
+      else ring(last.action === 'rollback' ? 'Web đã quay lại bản cũ' : 'Web đã hiện bản mới', 'Khách đã thấy nội dung vừa đăng.')
+    }
+    // Another machine has published since: no use in asking the website all day.
+    if (last && !busy && online === false && Date.now() - new Date(last.createdAt) > 30 * 60_000) quietUntil = Date.now() + 60_000
+  } catch {
+    /* a part is starting again, or signed out for a moment */
+  } finally {
+    listening = false
+  }
+}
+setInterval(() => void listen(), 5000)
+app.on('browser-window-focus', () => app.dock?.setBadge(''))
+
 let asked = 0
 async function saveByItself() {
   if (phase !== 'working') return
@@ -570,6 +626,7 @@ const menu = () =>
       ],
     },
     { label: 'Cửa sổ', submenu: [{ role: 'minimize', label: 'Thu xuống' }, { role: 'close', label: 'Đóng cửa sổ' }] },
+    { label: 'Trợ giúp', submenu: [{ id: 'guide', label: 'Hướng dẫn sử dụng', click: working(() => win.loadURL(`${engine.origin}/admin/huong-dan`).catch(() => {})) }] },
   ])
 
 process.on('uncaughtException', note)

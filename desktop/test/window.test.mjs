@@ -89,6 +89,34 @@ test('mở app: tự tải nội dung, tự đăng nhập, vào thẳng trang qu
   assert.equal(await page.evaluate(() => typeof window.require), 'undefined')
 })
 
+test('hướng dẫn: mở từ menu, đổi được hai chế độ, nhớ chế độ, link nào cũng tới nơi', async () => {
+  await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('guide').click())
+  await page.getByRole('heading', { name: 'Hướng dẫn', exact: true }).waitFor()
+  assert.equal(await page.locator('.dd-guide section').count(), 5)
+  await shot('10-huong-dan-co-ban')
+  await page.getByRole('button', { name: 'Chi tiết', exact: true }).click()
+  await page.getByRole('heading', { name: 'Trình kéo thả' }).waitFor()
+  await shot('11-huong-dan-chi-tiet')
+  await page.reload()
+  await page.getByRole('heading', { name: 'Trình kéo thả' }).waitFor()
+  assert.equal(await page.getByRole('heading', { name: 'Khách liên hệ' }).count(), 0, 'app không có mục này')
+  const links = await page.locator('.dd-guide a').evaluateAll((all) => [...new Set(all.map((a) => a.getAttribute('href')))])
+  assert.ok(links.length > 15)
+  for (const href of links) {
+    if (href.startsWith('#')) assert.equal(await page.locator(`[id="${href.slice(1)}"]`).count(), 1, href)
+    else assert.equal(await page.evaluate((url) => fetch(url).then((r) => r.status), href), 200, href)
+  }
+  // The guide names these buttons.
+  const id = await page.evaluate(() => fetch('/api/projects?limit=1&depth=0&where[_status][equals]=published').then((r) => r.json()).then((r) => r.docs[0].id))
+  await page.evaluate((to) => window.location.assign(`/admin/collections/projects/${to}`), id)
+  await page.getByRole('button', { name: 'Duyệt để đăng' }).waitFor()
+  await page.locator('.doc-controls__popup button').first().click()
+  await page.getByText('Bỏ duyệt', { exact: true }).first().waitFor()
+  await shot('12-bai')
+  await page.evaluate(() => window.location.assign('/admin'))
+  await page.getByRole('heading', { name: 'Đăng website' }).waitFor()
+})
+
 test('tạo trang mới: hỏi tên, mở bảng dựng trang, thêm chữ, lưu và duyệt', async () => {
   await page.getByRole('button', { name: 'Tạo trang mới' }).click()
   await page.getByRole('textbox', { name: 'Tên trang mới' }).fill(title)
@@ -109,8 +137,9 @@ test('đăng website bằng nút, thấy báo đã gửi', async () => {
   await page.evaluate(() => window.location.assign('/admin'))
   await page.getByRole('heading', { name: 'Đăng website' }).waitFor()
   await page.getByRole('button', { name: /^Đăng website/ }).click()
-  await page.getByText('Đang chuẩn bị và gửi lên mạng…').waitFor()
-  await page.getByText('Đã gửi lên mạng.').waitFor({ timeout: 60_000 })
+  const state = page.locator('.dd-home__status')
+  await state.getByText('Đang chuẩn bị và gửi lên mạng…').waitFor()
+  await state.getByText('Đã gửi lên mạng.').waitFor({ timeout: 60_000 })
   await shot('5-da-dang')
   const slug = title.toLowerCase().replaceAll(' ', '-')
   assert.ok(online(w, `${slug}/index.html`), 'trang mới có trên web')

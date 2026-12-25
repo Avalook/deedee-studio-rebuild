@@ -16,7 +16,7 @@ Tên nút khác nhau một chút tuỳ chỗ:
 | Việc | Trong trình kéo thả | Trong Dự án, Bài viết… |
 |---|---|---|
 | Lưu nháp | **Lưu nháp** | **Lưu bản nháp** |
-| Duyệt | **Lưu & duyệt đăng** | **Xuất bản tài liệu** |
+| Duyệt | **Lưu & duyệt đăng** | **Duyệt để đăng** |
 | Đưa lên web | **Đăng website** | Về màn hình đầu, bấm **Đăng website** |
 
 ## Muốn sửa gì thì vào đâu
@@ -27,10 +27,10 @@ Tên nút khác nhau một chút tuỳ chỗ:
 |---|---|
 | Dự án: tên, ảnh bìa, video, mô tả | **Dự án** |
 | Tin tức | **Bài viết** |
-| Lời khách khen | **Nhận xét khách hàng** |
+| Lời khách khen | **Nhận xét** |
 | Logo đối tác | **Đối tác** |
-| Menu, chân trang, màu, phông chữ | **Cài đặt website** |
-| Chữ, ảnh, bố cục của một trang (trang chủ, Studio, Liên hệ…) | Bấm tên trang ở mục **Sửa trang** |
+| Menu, chân trang, màu, phông chữ | **Menu, chân trang** |
+| Chữ, ảnh, bố cục của một trang (trang chủ, Studio, Liên hệ…) | Bấm tên trang ở mục **Bố cục trang** |
 | Câu hỏi trong form liên hệ | Mở trang Liên hệ phim ngắn / phim dài, bấm vào form |
 | Xem khách đã gửi gì | **Khách liên hệ** |
 
@@ -57,7 +57,7 @@ Tên nút khác nhau một chút tuỳ chỗ:
 
 ## Tạo trang mới
 
-Màn hình đầu → **Tạo trang mới** → đặt tên. Đường dẫn tự lấy theo tên. Muốn trang hiện trên menu thì thêm vào **Cài đặt website**.
+Màn hình đầu → **Tạo trang mới** → đặt tên. Đường dẫn tự lấy theo tên. Muốn trang hiện trên menu thì thêm vào **Menu, chân trang**.
 
 ## Lỡ tay thì sao
 
@@ -65,7 +65,7 @@ Màn hình đầu → **Tạo trang mới** → đặt tên. Đường dẫn t�
 |---|---|
 | Vừa sửa sai | **Hoàn tác** |
 | Sai nhưng đã lưu | **Phiên bản** → **Khôi phục** ở bản trước đó. Bản này thành nháp, muốn lên web thì duyệt và đăng như thường |
-| Sai và đã lên web | Màn hình đầu, bảng **Đăng website** → **Quay lại bản này**. Rồi mới từ từ sửa nội dung |
+| Sai và đã lên web | Màn hình đầu, **Các lần đăng trước** ở cuối trang → **Quay lại bản này**. Rồi mới từ từ sửa nội dung |
 | Trình duyệt tắt giữa chừng | Mở lại trang trên cùng máy, bấm **Lấy lại bản chưa lưu** |
 | Báo có người khác vừa lưu | Tải lại trang rồi sửa tiếp, để không đè lên bài của họ |
 | Báo link không dẫn tới trang nào | Sửa link đó trước, nếu không lần đăng sẽ dừng |

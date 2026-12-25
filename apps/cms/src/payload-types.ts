@@ -232,6 +232,9 @@ export interface Project {
   cover?: (string | null) | Media;
   gallery?: (string | Media)[] | null;
   trailerUrl?: string | null;
+  /**
+   * Dự án nằm ở thẻ này trên trang Dự án của website. Trang đó mở sẵn thẻ Originals.
+   */
   category: 'tvc' | 'mv' | 'series' | 'game' | 'other';
   featured?: boolean | null;
   order?: number | null;

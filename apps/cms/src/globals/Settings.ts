@@ -6,8 +6,8 @@ const designOnly: FieldAccess = ({ req }) =>
   !req.user || ['admin', 'designer'].includes((req.user as { role?: string }).role ?? '')
 
 const link: Field[] = [
-  { name: 'label', type: 'text', localized: true },
-  { name: 'href', type: 'text', localized: true },
+  { name: 'label', label: 'Chữ', type: 'text', localized: true },
+  { name: 'href', label: 'Đường dẫn', type: 'text', localized: true },
 ]
 const token = (name: string, defaultValue: string): Field => ({
   name,
@@ -24,18 +24,19 @@ export const Settings: GlobalConfig = {
   access: { read: loggedIn, readVersions: anyRole, update: anyRole },
   hooks: { beforeOperation: [globalPublishGuard] },
   fields: [
-    { name: 'siteName', type: 'text' },
-    { name: 'logo', type: 'upload', relationTo: 'media' },
+    { name: 'siteName', label: 'Tên website', type: 'text' },
+    { name: 'logo', label: 'Logo', type: 'upload', relationTo: 'media' },
     { name: 'nav', label: 'Menu', type: 'array', fields: link },
     { name: 'cta', label: 'Nút kêu gọi', type: 'group', fields: link },
-    { name: 'footerText', type: 'textarea', localized: true },
-    { name: 'footerLinks', type: 'array', fields: link },
+    { name: 'footerText', label: 'Chữ ở chân trang', type: 'textarea', localized: true },
+    { name: 'footerLinks', label: 'Link ở chân trang', type: 'array', fields: link },
     {
       name: 'social',
+      label: 'Mạng xã hội',
       type: 'array',
       fields: [
-        { name: 'label', type: 'text' },
-        { name: 'href', type: 'text' },
+        { name: 'label', label: 'Tên', type: 'text' },
+        { name: 'href', label: 'Đường dẫn', type: 'text' },
       ],
     },
     {

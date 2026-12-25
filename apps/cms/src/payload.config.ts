@@ -29,9 +29,12 @@ export default buildConfig({
     importMap: { baseDir: path.resolve(dirname) },
     components: {
       beforeDashboard: ['/components/PublishPanel#PublishPanel'],
+      actions: ['/components/ReleaseBell#ReleaseBell'],
+      providers: ['/components/ReleaseBell#ReleaseNews'],
       afterNavLinks: ['/components/ContactsLink#ContactsLink'],
       views: {
         studio: { Component: '/components/studio/StudioView#StudioView', path: '/studio/:id' },
+        guide: { Component: '/components/GuideView#GuideView', path: '/huong-dan' },
         contacts: { Component: '/components/ContactsView#ContactsView', path: '/lien-he' },
       },
     },
@@ -43,7 +46,21 @@ export default buildConfig({
   i18n: {
     supportedLanguages: { vi },
     fallbackLanguage: 'vi',
-    translations: { vi: { general: { collections: 'Nội dung', globals: 'Cấu hình chung' } } },
+    translations: {
+      vi: {
+        general: { collections: 'Nội dung', globals: 'Cấu hình chung' },
+        // "Published" would sound like "visitors see it", but that takes "Đăng website" on the home screen.
+        version: {
+          publishChanges: 'Duyệt để đăng',
+          publish: 'Duyệt',
+          unpublish: 'Bỏ duyệt',
+          publishing: 'Đang duyệt',
+          published: 'Đã duyệt',
+          currentlyPublished: 'Bản đã duyệt',
+          draftHasPublishedVersion: 'Nháp (có bản đã duyệt)',
+        },
+      },
+    },
   },
   localization: {
     locales: [

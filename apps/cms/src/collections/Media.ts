@@ -1,6 +1,7 @@
 import { APIError, type CollectionConfig } from 'payload'
 
 import { adminOrEditor, anyRole, assignId, canPublish, idField } from '../access'
+import { heicToJpeg } from '../lib/heic'
 import { findReferences } from '../lib/refs'
 import { MEDIA_DIR } from '../paths'
 
@@ -30,12 +31,13 @@ export const Media: CollectionConfig = {
   hooks: {
     beforeOperation: [
       assignId,
-      ({ args, operation, req }) => {
+      async ({ args, operation, req }) => {
         // Replacing a file deletes the old one, which older versions and designs still point at.
         // A crop or focal-point edit rewrites the file too, without sending one.
         if (operation === 'update' && (req.file || req.query?.uploadEdits))
           throw new APIError('Không thay được tệp của ảnh đã có. Hãy tải ảnh mới rồi chọn nó trong bản nháp.', 400, null, true)
         if (operation === 'create' && req.file) {
+          await heicToJpeg(req.file)
           req.file.name = safeName(req.file.name)
         }
         return args
