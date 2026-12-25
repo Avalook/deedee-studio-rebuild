@@ -42,7 +42,9 @@ jobs:
         run: node scripts/prepare.mjs
       - name: Make the installer
         working-directory: desktop
-        run: npx electron-builder --publish never
+        run: |
+          find build/git -type f -size +700k -exec ls -s {} + | sort -rn | head -40
+          node node_modules/electron-builder/cli.js --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: DeeDee-Studio-windows

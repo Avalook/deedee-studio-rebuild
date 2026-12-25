@@ -68,7 +68,8 @@ export function ReleaseBell() {
         </svg>
         {unread && <i />}
       </button>
-      <div id="dd-bell-list" popover="auto" onToggle={opened}>
+      {/* Before, not after: opened and closed quickly, the browser tells of only one change afterwards. */}
+      <div id="dd-bell-list" popover="auto" onBeforeToggle={opened}>
         <b>Thông báo</b>
         {news.length === 0 && <p>Chưa đăng website lần nào trên máy này.</p>}
         <ul>

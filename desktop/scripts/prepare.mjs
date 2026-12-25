@@ -110,7 +110,11 @@ function makeTools() {
   // Git
   const git = path.join(out, 'git')
   rmSync(git, { recursive: true, force: true })
-  cpSync(path.join(desktop, 'node_modules/dugite/git'), git, { recursive: true, verbatimSymlinks: true })
+  // Left out: a sign-in window with a whole .NET in it, and the large-file add-on. The app signs in by itself (see
+  // services/publisher/git.mjs) and uses neither. That is three quarters of the package.
+  const extra = /^(?:git-lfs|git-credential-manager|gcmcore|scalar|createdump|uninstall\.sh|NOTICE$|(?:Atlassian|Avalonia|av_lib|GitHub|GitLab|HarfBuzz|MicroCom|Microsoft|SkiaSharp|System|WindowsBase|mscorlib|netstandard|lib(?:HarfBuzz|Skia|System|Avalonia|clr|coreclr|mscor|host))[\w.-]*\.(?:dll|dylib|so)$|(?:cs|de|es|fr|it|ja|ko|pl|pt-BR|ru|tr|zh-Hans|zh-Hant)$)/i
+  const from = path.join(desktop, 'node_modules/dugite/git')
+  cpSync(from, git, { recursive: true, verbatimSymlinks: true, filter: (file) => file === from || !extra.test(path.basename(file)) })
 
   const pg = path.join(out, 'postgres')
   rmSync(pg, { recursive: true, force: true })
