@@ -179,7 +179,27 @@ export class Engine {
   async #stopLeftovers() {
     const pidFile = path.join(this.pgData, 'postmaster.pid')
     if (!existsSync(pidFile)) return
+    this.oldDatabase = Number((await readFile(pidFile, 'utf8').catch(() => '')).split('\n')[0]) || 0
     await this.#run(this.bin('pg_ctl'), ['stop', '-D', this.pgData, '-m', 'fast', '-w', '-t', '20']).catch(() => {})
+    await this.#endOrphans()
+  }
+
+  /**
+   * When the main program of the database is cut off on Windows, its helpers can stay behind for good and keep the
+   * files locked, so that no new database can open. Only the helpers of our own last one are ended, and only when it is
+   * gone itself. (The database repairs itself from its journal when it opens, as after a power cut.)
+   */
+  async #endOrphans() {
+    if (!WIN || !this.oldDatabase) return
+    try {
+      process.kill(this.oldDatabase, 0)
+      return
+    } catch (error) {
+      if (error.code !== 'ESRCH') return
+    }
+    const shell = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    const text = `Get-CimInstance Win32_Process -Filter "ParentProcessId = ${this.oldDatabase} AND Name = 'postgres.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`
+    await this.#run(shell, ['-NoProfile', '-NonInteractive', '-Command', text]).catch(() => {})
   }
 
   /** The same ports every time: the browser keeps unsaved page designs per address. */
@@ -269,6 +289,7 @@ export class Engine {
       } catch (error) {
         // Parts of a database that was cut off hold on to its files for a moment.
         if (this.stopping || Date.now() > until) throw new Error('Kho nội dung trên máy không mở được. Xem nhật ký database.log.', { cause: error })
+        await this.#endOrphans()
         await sleep(500)
       }
     }

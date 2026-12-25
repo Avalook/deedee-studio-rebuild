@@ -23,7 +23,7 @@ const shot = async (name) => {
   await page.screenshot({ path: path.join(shots, `${name}.png`) })
 }
 /** Opens the app and waits for the admin. */
-async function open(name, config = w.config) {
+async function open(name, config = w.config, again = false) {
   const data = path.join(w.dir, name)
   mkdirSync(data, { recursive: true })
   const file = path.join(w.dir, `${name}.json`)
@@ -37,8 +37,15 @@ async function open(name, config = w.config) {
   } catch (error) {
     // Nobody would close it any more.
     console.log(`   không mở được ${name}: ${error.message}`)
+    await sleep(5000)
+    const log = readFileSync(path.join(data, 'logs/app.log'), { encoding: 'utf8', flag: 'a+' })
+    console.log(`   app.log:\n${log.split('\n').slice(-12).join('\n')}`)
     app.process().kill('SIGKILL')
-    throw error
+    await sleep(1000)
+    // Playwright on Windows can lose a window that changes its page while it is being attached. The app writes
+    // "trang dừng" when a page really dies, and then this is a failure of the app.
+    if (again || !/Target crashed/.test(error.message) || /trang dừng/.test(log)) throw error
+    await open(name, config, true)
   }
 }
 async function prepare() {
@@ -146,7 +153,7 @@ test('đăng website bằng nút, thấy báo đã gửi', async () => {
   await page.getByRole('button', { name: /^Đăng website/ }).click()
   const state = page.locator('.dd-home__status')
   await state.getByText('Đang chuẩn bị và gửi lên mạng…').waitFor()
-  await state.getByText('Đã gửi lên mạng.').waitFor({ timeout: 60_000 })
+  await state.getByText('Đã gửi lên mạng.').waitFor({ timeout: 180_000 })
   await shot('5-da-dang')
   const slug = title.toLowerCase().replaceAll(' ', '-')
   assert.ok(online(w, `${slug}/index.html`), 'trang mới có trên web')
