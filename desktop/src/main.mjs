@@ -13,7 +13,11 @@ import { Engine } from './engine.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const ui = path.join(here, '../ui/index.html')
 
+const MAC = process.platform === 'darwin'
+
 app.setName('DeeDee Studio')
+// Without it Windows shows no notifications. The same as in the shortcut that the installer makes.
+if (process.platform === 'win32') app.setAppUserModelId('net.deedeestudio.studio')
 // Tests run a second, separate copy: own data folder, own pretend GitHub, less patience.
 if (process.env.DD_APP_DATA) app.setPath('userData', process.env.DD_APP_DATA)
 const SAVE_EVERY = Number(process.env.DD_APP_SAVE_EVERY) || 10 * 60 * 1000
@@ -318,7 +322,7 @@ const watchPage = () => {
   })
 }
 
-/** Newest content first. Without a network, or with a code that has run out, people still work; only a Mac with nothing on it cannot. */
+/** Newest content first. Without a network, or with a code that has run out, people still work; only a machine with nothing on it cannot. */
 async function getContent() {
   show('loading', 'Đang xem có nội dung mới không…')
   const empty = await engine.isEmpty()
@@ -399,9 +403,10 @@ function ring(title, body) {
     })
     banner.show()
   }
-  if (process.platform === 'darwin') execFile('/usr/bin/afplay', ['/System/Library/Sounds/Glass.aiff'], () => {})
+  if (MAC) execFile('/usr/bin/afplay', ['/System/Library/Sounds/Glass.aiff'], () => {})
   else shell.beep()
   if (!BrowserWindow.getFocusedWindow()) {
+    if (!MAC) win.flashFrame(true)
     app.dock?.bounce('informational')
     app.dock?.setBadge('1')
   }
@@ -593,7 +598,7 @@ const menu = () =>
         { label: 'Đổi mã kích hoạt…', click: () => void changeToken() },
         { label: 'Mở thư mục nhật ký', click: () => void shell.openPath(logs) },
         { type: 'separator' },
-        { role: 'hide', label: 'Ẩn DeeDee Studio' },
+        ...(MAC ? [{ role: 'hide', label: 'Ẩn DeeDee Studio' }] : []),
         { role: 'quit', label: 'Thoát DeeDee Studio' },
       ],
     },

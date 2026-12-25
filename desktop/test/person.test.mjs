@@ -4,17 +4,14 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
 
 import { _electron } from 'playwright'
 
-import { sh, sleep, world } from './helpers.mjs'
+import { launch, listener, sh, sleep, world } from './helpers.mjs'
 
 const w = world()
 const store = path.join(w.dir, 'content.git')
 const data = path.join(w.dir, 'may')
-const desktop = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const packed = process.env.DD_TEST_APP
 let app
 let page
 
@@ -25,7 +22,7 @@ async function open(extra = {}) {
   writeFileSync(path.join(w.dir, 'c.json'), JSON.stringify(w.config))
   const env = { ...process.env, DD_APP_DATA: data, DD_APP_CONFIG: path.join(w.dir, 'c.json'), ...extra }
   delete env.ELECTRON_RUN_AS_NODE
-  app = await _electron.launch(packed ? { executablePath: path.join(packed, 'Contents/MacOS/DeeDee Studio'), args: [], env } : { args: [desktop], env, executablePath: path.join(desktop, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron') })
+  app = await _electron.launch(launch(env))
   // Each box is answered by the button named in `choose`, else by the way out of it.
   await app.evaluate(({ dialog }) => {
     globalThis.said = []
@@ -115,7 +112,7 @@ test('một phần chết khi còn bài chưa lưu: trang còn nguyên, không h
   await forget()
   await unsaved(page)
   const { cms } = JSON.parse(readFileSync(path.join(data, 'ports.json'), 'utf8'))
-  process.kill(Number(sh('lsof', '-nPt', `-iTCP:${cms}`, '-sTCP:LISTEN')), 'SIGKILL')
+  process.kill(listener(cms), 'SIGKILL')
   await sleep(1000)
   await until('không chạy lại', () => page.evaluate(() => fetch('/api/releases/status').then((r) => r.status === 200, () => false)))
   assert.equal(await page.evaluate(() => window.marker), true)

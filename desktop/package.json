@@ -14,10 +14,13 @@
     "test": "node --test --test-concurrency=1 test/*.test.mjs"
   },
   "devDependencies": {
-    "@embedded-postgres/darwin-arm64": "17.12.0-beta.19",
     "dugite": "3.3.4",
     "electron": "45.8.2",
     "electron-builder": "26.18.0"
+  },
+  "optionalDependencies": {
+    "@embedded-postgres/darwin-arm64": "17.12.0-beta.19",
+    "@embedded-postgres/windows-x64": "17.12.0-beta.19"
   },
   "build": {
     "appId": "net.deedeestudio.studio",
@@ -27,6 +30,8 @@
     "files": ["src/**", "ui/**", "config.json", "package.json", "!node_modules/**"],
     "mac": { "target": [{ "target": "dmg", "arch": ["arm64"] }], "category": "public.app-category.productivity", "identity": null, "minimumSystemVersion": "13.0" },
     "dmg": { "sign": false, "title": "DeeDee Studio" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "artifactName": "DeeDee-Studio-${version}-windows.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false, "deleteAppDataOnUninstall": false, "shortcutName": "DeeDee Studio" },
     "afterPack": "scripts/after-pack.cjs",
     "artifactName": "DeeDee-Studio-${version}-${arch}.${ext}"
   }

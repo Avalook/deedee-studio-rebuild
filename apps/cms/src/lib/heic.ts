@@ -15,25 +15,35 @@ export const isHeic = (data: Buffer) => {
   return /hei[cxms]|hev[cxms]|mif1|msf1/.test(brands) && !brands.includes('avif')
 }
 
-/**
- * Most browsers cannot show HEIC and sharp cannot read it, so macOS turns it into a JPEG here.
- * Writing it again through sharp turns the picture upright and drops the metadata (place, phone).
- */
-export async function heicToJpeg(file: Upload) {
-  if (!isHeic(file.data)) return
-  if (process.platform !== 'darwin')
-    throw new APIError('Ảnh HEIC của iPhone không hiện được trên web. Hãy lưu ảnh thành JPG rồi tải lại.', 400, null, true)
+/** macOS reads HEIC itself, quickly and with the right colours. Writing it again turns the picture upright. */
+async function withMac(data: Buffer) {
   const dir = await mkdtemp(path.join(tmpdir(), 'deedee-heic-'))
   try {
     const from = path.join(dir, 'in.heic')
     const to = path.join(dir, 'out.jpg')
-    await writeFile(from, file.data)
+    await writeFile(from, data)
     await promisify(execFile)('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '95', from, '--out', to], { timeout: 60_000 })
-    file.data = await sharp(await readFile(to)).rotate().jpeg({ quality: 88 }).toBuffer()
-  } catch {
-    throw new APIError('Không đọc được ảnh HEIC này. Hãy lưu ảnh thành JPG rồi tải lại.', 400, null, true)
+    return sharp(await readFile(to)).rotate()
   } finally {
     await rm(dir, { recursive: true, force: true })
+  }
+}
+
+/** Everywhere else a decoder of our own does it. It turns the picture upright by itself. */
+async function withDecoder(data: Buffer) {
+  const { default: decode } = await import('heic-decode')
+  const { width, height, data: pixels } = await decode({ buffer: data })
+  return sharp(Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength), { raw: { width, height, channels: 4 } }).removeAlpha()
+}
+
+/** Most browsers cannot show HEIC and sharp cannot read it. The new file carries no metadata (place, phone). */
+export async function heicToJpeg(file: Upload) {
+  if (!isHeic(file.data)) return
+  try {
+    const picture = process.platform === 'darwin' ? await withMac(file.data) : await withDecoder(file.data)
+    file.data = await picture.jpeg({ quality: 88 }).toBuffer()
+  } catch {
+    throw new APIError('Không đọc được ảnh HEIC này. Hãy lưu ảnh thành JPG rồi tải lại.', 400, null, true)
   }
   file.size = file.data.length
   file.mimetype = 'image/jpeg'

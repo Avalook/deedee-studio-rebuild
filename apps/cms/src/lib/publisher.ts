@@ -39,6 +39,7 @@ function runCli(args: string[]): Promise<{ ok: boolean; error?: string; pages?: 
       [...lifeline, path.join(services, 'publisher/cli.mjs'), ...args],
       {
         cwd: REPO_ROOT,
+        windowsHide: true,
         env: {
           ...process.env,
           DD_ROOT: REPO_ROOT,

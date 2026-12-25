@@ -4,16 +4,13 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
 
 import { _electron } from 'playwright'
 
-import { sh, sleep, world } from './helpers.mjs'
+import { launch, listener, sleep, world } from './helpers.mjs'
 
 const w = world()
 const data = path.join(w.dir, 'may')
-const desktop = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const packed = process.env.DD_TEST_APP
 const FAKE = 'https://github.com/khong-co-that/c.git'
 let app
 let page
@@ -24,9 +21,9 @@ before(async () => {
   writeFileSync(path.join(w.dir, 'c.json'), JSON.stringify({ ...w.config, contentRemote: FAKE, pagesRemote: 'https://github.com/khong-co-that/p.git' }))
   // Git turns the pretended address into the folder next door; the proxy leads nowhere, in case it ever does not.
   writeFileSync(path.join(w.dir, 'map.cfg'), `[url "${w.config.contentRemote}"]\n\tinsteadOf = ${FAKE}\n[http]\n\tproxy = http://127.0.0.1:9\n`)
-  const env = { ...process.env, DD_APP_DATA: data, DD_APP_CONFIG: path.join(w.dir, 'c.json'), GIT_CONFIG_PARAMETERS: `'include.path'='${path.join(w.dir, 'map.cfg')}'`, https_proxy: 'http://127.0.0.1:9' }
+  const env = { ...process.env, DD_APP_DATA: data, DD_APP_CONFIG: path.join(w.dir, 'c.json'), GIT_CONFIG_PARAMETERS: `'include.path'='${path.join(w.dir, 'map.cfg').replaceAll('\\', '/')}'`, https_proxy: 'http://127.0.0.1:9' }
   delete env.ELECTRON_RUN_AS_NODE
-  app = await _electron.launch(packed ? { executablePath: path.join(packed, 'Contents/MacOS/DeeDee Studio'), args: [], env } : { args: [desktop], env, executablePath: path.join(desktop, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron') })
+  app = await _electron.launch(launch(env))
   await app.evaluate(({ dialog, safeStorage }) => {
     globalThis.said = []
     const reply = (args) => {
@@ -105,7 +102,7 @@ test('một phần chết khi đang ở màn hình nhập mã: giữ mã cũ th�
   await menu('Đổi mã kích hoạt…')
   await keep().waitFor()
   const { cms } = JSON.parse(readFileSync(path.join(data, 'ports.json'), 'utf8'))
-  process.kill(Number(sh('lsof', '-nPt', `-iTCP:${cms}`, '-sTCP:LISTEN')), 'SIGKILL')
+  process.kill(listener(cms), 'SIGKILL')
   await sleep(1000)
   await keep().click()
   await home()

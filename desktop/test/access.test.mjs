@@ -62,11 +62,12 @@ test('cất mã: đã mã hoá, chỉ chủ máy đọc được; tệp hỏng t
   await store.write(token)
   assert.equal(await store.read(), token)
   const file = path.join(dir, 'activation.bin')
-  assert.equal(statSync(file).mode & 0o777, 0o600)
+  // Windows keeps other people out by the folder, not by the file.
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600)
   assert.ok(!readFileSync(file, 'latin1').includes('github_pat_'))
   await store.clear()
   assert.equal(await store.read(), null)
-  await assert.rejects(tokenStore(dir, { ...safe, isAsyncEncryptionAvailable: async () => false }).write(token), /Keychain/)
+  await assert.rejects(tokenStore(dir, { ...safe, isAsyncEncryptionAvailable: async () => false }).write(token), /kho khoá/)
   rmSync(dir, { recursive: true })
 })
 

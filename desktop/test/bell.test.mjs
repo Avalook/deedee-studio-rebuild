@@ -6,16 +6,13 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
 
 import { _electron } from 'playwright'
 
-import { onlineId, sleep, world } from './helpers.mjs'
+import { launch, onlineId, sleep, world } from './helpers.mjs'
 
 const w = world()
 const data = path.join(w.dir, 'may')
-const desktop = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const packed = process.env.DD_TEST_APP
 const shots = process.env.DD_TEST_SHOTS
 // Stands in for GitHub Pages, which goes on showing the old copy for a while after a push.
 let shown = null
@@ -43,7 +40,7 @@ before(async () => {
   writeFileSync(path.join(w.dir, 'c.json'), JSON.stringify({ ...w.config, siteUrl: `http://127.0.0.1:${site.address().port}/deedee` }))
   const env = { ...process.env, DD_APP_DATA: data, DD_APP_CONFIG: path.join(w.dir, 'c.json') }
   delete env.ELECTRON_RUN_AS_NODE
-  app = await _electron.launch(packed ? { executablePath: path.join(packed, 'Contents/MacOS/DeeDee Studio'), args: [], env } : { args: [desktop], env, executablePath: path.join(desktop, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron') })
+  app = await _electron.launch(launch(env))
   page = await app.firstWindow()
   await page.getByRole('heading', { name: 'Đăng website' }).waitFor({ timeout: 90_000 })
 })

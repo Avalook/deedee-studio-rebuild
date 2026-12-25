@@ -1,6 +1,6 @@
 // Runs Git for the DeeDee Studio app. The app brings its own Git (DD_GIT_DIR) and the activation code (DD_GIT_TOKEN),
 // which travels as a header so that it never shows up in an address, an argument or a log.
-import { execFile, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { rmSync, writeFileSync } from 'node:fs'
 import { readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
@@ -8,6 +8,11 @@ import path from 'node:path'
 const NETWORK = /Could not resolve host|unable to access|timed out|Connection (?:refused|reset)|Failed to connect|early EOF|remote end hung up|Operation too slow|SSL|RPC failed|does not appear to be a git repository|Could not read from remote/i
 const DENIED = /Authentication failed|could not read Username|returned error: (?:401|403)|Permission .* denied|Repository not found|returned error: 404/i
 const BEHIND = /\[rejected\]|non-fast-forward|fetch first|cannot lock ref|failed to update ref/i
+
+const WIN = process.platform === 'win32'
+/** Where the app's own Git keeps its programs. */
+const home = (dir) => (WIN ? path.join(dir, 'ucrt64') : dir)
+const gitProgram = () => (WIN && process.env.DD_GIT_DIR ? path.join(home(process.env.DD_GIT_DIR), 'bin', 'git.exe') : 'git')
 
 export class GitError extends Error {
   constructor(kind, message, detail) {
@@ -39,11 +44,19 @@ export function gitEnv(env = process.env) {
     ['user.name', 'DeeDee Studio'],
     ['user.email', 'app@deedee.local'],
   ]
+  if (WIN) {
+    // The certificates of Windows itself, and names longer than 260 letters.
+    config.push(['http.sslBackend', 'schannel'], ['core.longpaths', 'true'])
+    // A copied environment has "Path" and "PATH" side by side, and only one of them counts.
+    for (const key of Object.keys(out)) if (key !== 'PATH' && key.toUpperCase() === 'PATH') delete out[key]
+    out.PATH = process.env.PATH ?? ''
+  }
   if (env.DD_GIT_DIR) {
+    const dir = home(env.DD_GIT_DIR)
     // Nothing from the machine's own Git setup may change what the app does.
-    out.PATH = `${path.join(env.DD_GIT_DIR, 'bin')}${path.delimiter}${env.PATH ?? ''}`
-    out.GIT_EXEC_PATH = path.join(env.DD_GIT_DIR, 'libexec', 'git-core')
-    out.GIT_TEMPLATE_DIR = path.join(env.DD_GIT_DIR, 'share', 'git-core', 'templates')
+    out.PATH = `${path.join(dir, 'bin')}${path.delimiter}${out.PATH ?? ''}`
+    out.GIT_EXEC_PATH = path.join(dir, 'libexec', 'git-core')
+    out.GIT_TEMPLATE_DIR = path.join(dir, 'share', 'git-core', 'templates')
     out.GIT_CONFIG_NOSYSTEM = '1'
     if (!env.DD_GIT_SYSTEM_LOGIN) out.GIT_CONFIG_GLOBAL = '/dev/null'
   }
@@ -60,12 +73,11 @@ export function gitEnv(env = process.env) {
 }
 
 const running = new Set()
-const GROUPS = process.platform !== 'win32'
 /** Git starts helpers of its own for the network; they all belong to one group and end together. */
 function end(child) {
   try {
-    if (GROUPS) process.kill(-child.pid, 'SIGKILL')
-    else child.kill('SIGKILL')
+    if (WIN) execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    else process.kill(-child.pid, 'SIGKILL')
   } catch {
     /* already gone */
   }
@@ -83,10 +95,13 @@ export const PID = 'deedee-git.pid'
 export async function clearLocks(gitDir) {
   const file = path.join(gitDir, PID)
   const pid = Number(await readFile(file, 'utf8').catch(() => 0))
-  if (pid > 1 && GROUPS) {
+  if (pid > 1) {
     // The number may belong to some other program by now.
-    const command = await new Promise((done) => execFile('/bin/ps', ['-o', 'command=', '-p', String(pid)], (_error, text) => done(text ?? '')))
-    if (/git\S* (fetch|push|checkout) /.test(command)) {
+    const [program, args, git] = WIN
+      ? ['tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], /^"git\.exe"/im]
+      : ['/bin/ps', ['-o', 'command=', '-p', String(pid)], /git\S* (fetch|push|checkout) /]
+    const command = await new Promise((done) => execFile(program, args, { windowsHide: true }, (_error, text) => done(text ?? '')))
+    if (git.test(command)) {
       end({ pid })
       await new Promise((done) => setTimeout(done, 300))
     }
@@ -106,7 +121,7 @@ export async function clearLocks(gitDir) {
  */
 export function git(args, { cwd, env = {}, timeout = 15 * 60 * 1000, onProgress, pidFile } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', args, { cwd, env: { ...gitEnv(), ...env }, stdio: ['ignore', 'pipe', 'pipe'], detached: GROUPS, windowsHide: true })
+    const child = spawn(gitProgram(), args, { cwd, env: { ...gitEnv(), ...env }, stdio: ['ignore', 'pipe', 'pipe'], detached: !WIN, windowsHide: true })
     running.add(child)
     child.on('close', () => running.delete(child))
     if (pidFile && child.pid) {

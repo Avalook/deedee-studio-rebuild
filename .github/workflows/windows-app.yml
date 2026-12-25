@@ -1,0 +1,110 @@
+# Builds the Windows installer of the app and tries it on real Windows machines. Started by hand.
+# Everything here can be seen by anybody: no real content, no activation code, nothing is published.
+name: Windows app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  ASTRO_TELEMETRY_DISABLED: '1'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      # Files as they are in the repository, without Windows line ends.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          cache: pnpm
+      - name: Install
+        run: |
+          pnpm install --frozen-lockfile --filter deedee-rebuild-poc
+          cd desktop && npm ci --no-audit --no-fund
+      - name: Collect the parts
+        working-directory: desktop
+        run: node scripts/prepare.mjs
+      - name: Make the installer
+        working-directory: desktop
+        run: npx electron-builder --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeeDee-Studio-windows
+          path: desktop/release/DeeDee-Studio-*-windows.exe
+          compression-level: 0
+          if-no-files-found: error
+      - name: Content to try it with
+        working-directory: desktop
+        run: node test/make-seed.mjs "$RUNNER_TEMP/seed.git" && tar -czf ../seed.tgz -C "$RUNNER_TEMP" seed.git
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seed
+          path: seed.tgz
+          compression-level: 0
+
+  try:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: lam-viec, files: 'work access photo' }
+          - { name: cua-so, files: 'window' }
+          - { name: nguoi-dung, files: 'person code' }
+          - { name: chuong, files: 'bell' }
+          - { name: su-co, files: 'break' }
+    name: try (${{ matrix.name }})
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - uses: actions/download-artifact@v4
+      - name: Install the app like a person would
+        shell: pwsh
+        run: |
+          $setup = Get-Item DeeDee-Studio-windows/*.exe
+          $time = Measure-Command { Start-Process $setup.FullName -ArgumentList '/S' -Wait }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 2 -Filter 'DeeDee Studio.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'The app is not where it should be.' }
+          "installed in $([int]$time.TotalSeconds) s: $($exe.DirectoryName)"
+          "DD_TEST_APP=$($exe.DirectoryName)" | Out-File -Append $env:GITHUB_ENV
+          "DD_TEST_BUILD=$($exe.DirectoryName)\resources\parts" | Out-File -Append $env:GITHUB_ENV
+      - name: Prepare
+        run: |
+          pnpm install --frozen-lockfile --filter deedee-rebuild-poc
+          tar -xzf seed/seed.tgz -C "$RUNNER_TEMP"
+          echo "DD_TEST_SEED=$(cygpath -m "$RUNNER_TEMP")/seed.git" >> "$GITHUB_ENV"
+          echo "DD_TEST_SHOTS=$(cygpath -m "$RUNNER_TEMP")/shots" >> "$GITHUB_ENV"
+      - name: Try
+        working-directory: desktop
+        run: |
+          bad=0
+          for name in ${{ matrix.files }}; do node --test --test-timeout=600000 "test/$name.test.mjs" || bad=1; done
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.name }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore

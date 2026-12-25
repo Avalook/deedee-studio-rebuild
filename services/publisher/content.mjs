@@ -171,8 +171,9 @@ export class ContentStore {
   }
 
   async #checkout(version, names) {
-    for (let i = 0; i < names.length; i += 200) {
-      await git(['checkout', '--quiet', version, '--', ...names.slice(i, i + 200)], { cwd: this.dir, pidFile: path.join(this.dir, '.git', PID) })
+    // Windows takes at most 32,000 letters in one command.
+    for (let i = 0; i < names.length; i += 100) {
+      await git(['checkout', '--quiet', version, '--', ...names.slice(i, i + 100)], { cwd: this.dir, pidFile: path.join(this.dir, '.git', PID) })
     }
   }
 

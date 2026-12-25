@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 
-import { client, makeEngine, online, onlineId, sh, SITE_URL, world } from './helpers.mjs'
+import { client, makeEngine, online, onlineId, sh, SITE_URL, WIN, world } from './helpers.mjs'
 
 const w = world()
 const one = makeEngine(w, 'may-1')
@@ -48,7 +48,7 @@ test('đăng lần đầu: đủ trang, đúng địa chỉ, không để lọt 
   assert.ok(files.includes('404.html') && files.includes('.nojekyll') && files.includes('en/index.html'))
   let leaks = ''
   try {
-    leaks = sh('git', '-C', path.join(w.dir, 'pages.git'), 'grep', '-lE', '127\\.0\\.0\\.1|localhost|/Users/', 'gh-pages', '--', '*.html', '*.js', '*.css', '*.json')
+    leaks = sh('git', '-C', path.join(w.dir, 'pages.git'), 'grep', '-lE', '127\\.0\\.0\\.1|localhost|/Users/|[A-Z]:[/\\\\](Users|a)[/\\\\]', 'gh-pages', '--', '*.html', '*.js', '*.css', '*.json')
   } catch {
     /* git grep ends with 1 when nothing matches */
   }
@@ -82,7 +82,8 @@ test('duyệt và đăng: khách thấy bài mới, ảnh mới', async () => {
   const started = Date.now()
   const release = await c.job('publish')
   assert.equal(release.status, 'live', release.error)
-  assert.ok(Date.now() - started < 40_000)
+  console.log(`   đăng trong ${Date.now() - started} ms`)
+  assert.ok(Date.now() - started < (WIN ? 180_000 : 40_000))
   assert.equal(onlineId(w), release.id)
   assert.ok(online(w, `post/${post.slug}/index.html`).includes(mark))
   assert.ok(online(w, `media/${picture.filename}`) !== null)
@@ -120,7 +121,8 @@ test('tắt mở lại: không mất gì, cùng địa chỉ, tự đăng nhập
   const started = Date.now()
   await again.start()
   try {
-    assert.ok(Date.now() - started < 15_000)
+    // GitHub's Windows machines are slow, with two cores and a scanner that looks at every file.
+    assert.ok(Date.now() - started < (WIN ? 60_000 : 15_000), `${Date.now() - started} ms`)
     assert.equal(again.origin, origin)
     const c3 = await client(again)
     assert.equal((await c3.call('GET', `/api/posts/${post.id}?locale=vi&depth=0`)).json.title, mark)

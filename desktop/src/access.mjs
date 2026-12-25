@@ -19,7 +19,7 @@ export function tokenStore(dir, safeStorage) {
       }
     },
     async write(token) {
-      if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('Máy không cho cất mã kích hoạt an toàn (Keychain đang khoá).')
+      if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('Máy không cho cất mã kích hoạt an toàn (kho khoá của máy đang đóng).')
       await mkdir(dir, { recursive: true })
       await writeFile(file, await safeStorage.encryptStringAsync(token), { mode: 0o600 })
     },

@@ -9,6 +9,8 @@ const root = path.resolve(dirname, '../..')
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@dd/ui'],
+  // Compiled code with a loader of its own: used as it is, not bundled.
+  serverExternalPackages: ['heic-decode', 'libheif-js'],
   // The test instance keeps its own build, so rebuilding the trial instances does not pull files from under it.
   distDir: process.env.NEXT_DIST_DIR || '.next',
   // The app (desktop/) ships only the files the admin really uses.

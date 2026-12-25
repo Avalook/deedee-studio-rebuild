@@ -1,16 +1,90 @@
 // Everything behind the window: Postgres, the admin, the local copy of the site, and the content store.
 // Plain Node, no Electron, so that the tests can run it by itself.
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
-import { createWriteStream, existsSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import { createWriteStream, existsSync, mkdirSync, readlinkSync, rmSync, symlinkSync } from 'node:fs'
 import { mkdir, readFile, readdir, rename, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import net from 'node:net'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const HOST = '127.0.0.1'
-const PG = 'services/publisher/node_modules/pg/lib/index.js'
+const WIN = process.platform === 'win32'
+const EXE = WIN ? '.exe' : ''
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+
+/** What programs need to know about the machine; nothing else of this process's environment is handed on. */
+const SYSTEM = {}
+for (const name of WIN
+  ? ['SystemRoot', 'SystemDrive', 'windir', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ProgramData', 'ComSpec', 'PATHEXT', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE']
+  : ['HOME', 'TMPDIR']) {
+  if (process.env[name]) SYSTEM[name] = process.env[name]
+}
+const SYSTEM_PATH = WIN ? `${process.env.SystemRoot}\\System32;${process.env.SystemRoot}` : '/usr/bin:/bin'
+
+/**
+ * Postgres on Windows cannot handle folders with letters outside the machine's old code page, such as C:\Users\Tuyền.
+ * It gets a plain second name for them, a junction in ProgramData; the files stay where they are.
+ */
+function plainName(folder) {
+  if (!WIN || /^[\x20-\x7e]*$/.test(folder)) return folder
+  const parent = path.join(process.env.ProgramData || 'C:\\ProgramData', 'DeeDee Studio')
+  const link = path.join(parent, createHash('sha1').update(folder).digest('hex').slice(0, 12))
+  let now = null
+  try {
+    now = readlinkSync(link)
+  } catch {
+    /* not there yet */
+  }
+  if (now === null || path.resolve(now) !== path.resolve(folder)) {
+    mkdirSync(parent, { recursive: true })
+    rmSync(link, { force: true })
+    symlinkSync(folder, link, 'junction')
+  }
+  return link
+}
+
+/** Virus scanners hold on to files that have just been written. */
+async function patiently(work) {
+  for (let i = 0; ; i++) {
+    try {
+      return await work()
+    } catch (error) {
+      if (!WIN || i >= 40 || !['EPERM', 'EACCES', 'EBUSY', 'ENOTEMPTY'].includes(error.code)) throw error
+      await sleep(250)
+    }
+  }
+}
+
+/** A program that is not our child but is watched like one. */
+class Watched extends EventEmitter {
+  exitCode = null
+  signalCode = null
+  constructor(pid) {
+    super()
+    this.pid = pid
+    const timer = setInterval(() => {
+      try {
+        process.kill(pid, 0)
+      } catch (error) {
+        if (error.code !== 'ESRCH') return
+        clearInterval(timer)
+        this.exitCode = 0
+        this.emit('exit', 0, null)
+      }
+    }, 250)
+    timer.unref()
+  }
+  kill() {
+    try {
+      return process.kill(this.pid, 'SIGKILL')
+    } catch {
+      return false
+    }
+  }
+}
 
 function portFree(port) {
   return new Promise((resolve) => {
@@ -34,7 +108,6 @@ export class Engine {
     this.keys = keys ?? { password: randomBytes(24).toString('base64url'), secret: randomBytes(32).toString('hex') }
     this.var = path.join(data, 'var')
     this.contentDir = path.join(data, 'content')
-    this.pgData = path.join(data, 'postgres')
     this.children = new Set()
     this.stopping = false
   }
@@ -42,8 +115,11 @@ export class Engine {
     return this.keys.password
   }
 
-  bin = (name) => path.join(this.resources, 'postgres', 'bin', name)
-  node = () => path.join(this.resources, 'node', 'bin', 'node')
+  bin = (name) => path.join(plainName(this.resources), 'postgres', 'bin', `${name}${EXE}`)
+  node = () => path.join(this.resources, 'node', 'bin', `node${EXE}`)
+  get pgData() {
+    return path.join(plainName(this.data), 'postgres')
+  }
   get origin() {
     return `http://${HOST}:${this.ports.cms}`
   }
@@ -87,9 +163,12 @@ export class Engine {
       await cloneTree(path.join(this.resources, 'builder'), half)
       // Files from a downloaded app carry a mark that would stop macOS from loading libraries outside the app.
       if (process.platform === 'darwin') await this.#run('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', half]).catch(() => {})
-      await rename(half, this.root)
+      // Windows has no links with relative targets, so they are made here, where the final place is known.
+      const links = await readFile(path.join(half, 'LINKS.json'), 'utf8').then(JSON.parse, () => [])
+      for (const [link, target] of links) await symlink(path.join(this.root, target), path.join(half, link), 'junction')
+      await patiently(() => rename(half, this.root))
     }
-    for (const old of await readdir(parent)) if (old !== version) await rm(path.join(parent, old), { recursive: true, force: true })
+    for (const old of await readdir(parent)) if (old !== version) await patiently(() => rm(path.join(parent, old), { recursive: true, force: true }))
     // Half-made sites of a build that was cut off.
     const web = path.join(this.root, 'apps/web')
     for (const name of await readdir(web)) if (name.startsWith('.out-')) await rm(path.join(web, name), { recursive: true, force: true })
@@ -135,27 +214,30 @@ export class Engine {
       await rm(this.pgData, { recursive: true, force: true })
       this.dbPassword = randomBytes(24).toString('hex')
       await writeFile(passwordFile, this.dbPassword, { mode: 0o600 })
-      await this.#run(this.bin('initdb'), ['-D', this.pgData, '-U', 'deedee', `--pwfile=${passwordFile}`, '--auth=scram-sha-256', '--encoding=UTF8', '--locale=C'])
+      await this.#run(this.bin('initdb'), ['-D', this.pgData, '-U', 'deedee', `--pwfile=${path.join(plainName(this.data), 'database-password')}`, '--auth=scram-sha-256', '--encoding=UTF8', '--locale=C'])
       await writeFile(path.join(this.data, 'database-ready'), '')
     }
     this.dbPassword = (await readFile(passwordFile, 'utf8')).trim()
-    const open = () => {
-      this.db = this.#spawn('database', this.bin('postgres'), [
-        '-D', this.pgData, '-p', String(this.ports.db), '-c', `listen_addresses=${HOST}`, '-c', 'unix_socket_directories=',
-        '-c', 'max_connections=40', '-c', 'shared_buffers=64MB', '-c', 'log_timezone=UTC', '-c', 'timezone=UTC',
-      ])
-    }
-    open()
-    const { default: pg } = await this.#load(PG)
-    const url = (name) => `postgres://deedee:${this.dbPassword}@${HOST}:${this.ports.db}/${name}`
+    const options = [
+      '-p', String(this.ports.db), '-c', `listen_addresses=${HOST}`, '-c', 'unix_socket_directories=',
+      '-c', 'max_connections=40', '-c', 'shared_buffers=64MB', '-c', 'log_timezone=UTC', '-c', 'timezone=UTC',
+    ]
     const until = Date.now() + 60_000
+    const open = () => {
+      this.db = this.#spawn('database', this.bin('postgres'), ['-D', this.pgData, ...options])
+    }
+    if (WIN) await this.#startWindowsDatabase(options, until)
+    else open()
+    const pg = await this.pg()
+    const url = (name) => `postgres://deedee:${this.dbPassword}@${HOST}:${this.ports.db}/${name}`
     for (;;) {
       if (this.db.exitCode !== null || this.db.signalCode !== null) {
         // After a crash, a part of the old database can still be finishing its work, and holds on to the files until then.
         if (this.stopping || Date.now() > until) throw new Error('Kho nội dung trên máy không mở được. Xem nhật ký database.log.')
         this.onStatus('Đang đợi kho nội dung đóng hẳn lần trước…')
         await sleep(500)
-        open()
+        if (WIN) await this.#startWindowsDatabase(options, until)
+        else open()
       }
       const client = new pg.Client({ connectionString: url('postgres'), connectionTimeoutMillis: 2000 })
       client.on('error', () => {})
@@ -173,12 +255,37 @@ export class Engine {
     }
   }
 
+  /**
+   * Postgres refuses to run with administrator rights, which many people have on their own Windows machine. Its helper
+   * pg_ctl starts it without them, and is also the only way there to have it close its files properly.
+   */
+  async #startWindowsDatabase(options, until) {
+    const log = path.join(plainName(this.data), 'logs', 'database.log')
+    for (;;) {
+      try {
+        await this.#run(this.bin('pg_ctl'), ['start', '-D', this.pgData, '-w', '-t', '60', '-l', log, '-o', options.map((o) => `"${o}"`).join(' ')])
+        break
+      } catch (error) {
+        // Parts of a database that was cut off hold on to its files for a moment.
+        if (this.stopping || Date.now() > until) throw new Error('Kho nội dung trên máy không mở được. Xem nhật ký database.log.', { cause: error })
+        await sleep(500)
+      }
+    }
+    const pid = Number((await readFile(path.join(this.pgData, 'postmaster.pid'), 'utf8')).split('\n')[0])
+    this.db = new Watched(pid)
+    this.#keep('database', this.db)
+  }
+
+  async pg() {
+    const file = createRequire(path.join(this.root, 'services/publisher/package.json')).resolve('pg')
+    return (await import(pathToFileURL(file).href)).default
+  }
+
   /** For a part that needs no secrets. */
   plainEnv() {
     return {
-      PATH: `${path.dirname(this.node())}${path.delimiter}/usr/bin:/bin`,
-      HOME: process.env.HOME,
-      TMPDIR: process.env.TMPDIR,
+      ...SYSTEM,
+      PATH: `${path.dirname(this.node())}${path.delimiter}${SYSTEM_PATH}`,
       LANG: 'en_US.UTF-8',
       NODE_ENV: 'production',
       NEXT_TELEMETRY_DISABLED: '1',
@@ -267,7 +374,7 @@ export class Engine {
   }
 
   async isEmpty() {
-    const { default: pg } = await this.#load(PG)
+    const pg = await this.pg()
     const client = new pg.Client({ connectionString: this.databaseUrl })
     client.on('error', () => {})
     await client.connect()
@@ -321,18 +428,22 @@ export class Engine {
     child.stdin.on('error', () => {})
     child.stdout.pipe(log, { end: false })
     child.stderr.pipe(log, { end: false })
-    this.children.add(child)
     child.on('error', (error) => log.write(`${error.stack}\n`))
     // Output can still arrive after 'exit'; only 'close' is the end of it.
     child.on('close', (code, signal) => log.end(`--- kết thúc ${code ?? signal}\n`))
+    this.#keep(name, child)
+    return child
+  }
+
+  #keep(name, child) {
+    this.children.add(child)
     child.on('exit', (code, signal) => {
       this.children.delete(child)
       if (!this.stopping) this.onCrash?.(name, code ?? signal)
     })
-    return child
   }
 
-  pgEnv = () => ({ PATH: '/usr/bin:/bin', HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, LC_ALL: 'C', TZ: 'UTC' })
+  pgEnv = () => ({ ...SYSTEM, PATH: SYSTEM_PATH, LC_ALL: 'C', TZ: 'UTC' })
 
   #run(command, args) {
     return new Promise((resolve, reject) => {
@@ -375,8 +486,9 @@ export class Engine {
     this.gitTools?.stopGit()
     this.site?.kill('SIGTERM')
     await Promise.all([this.stopAdmin(), this.#end(this.site, 2000)])
-    // SIGINT: the database throws out open connections and closes its files properly.
-    this.db?.kill('SIGINT')
+    // SIGINT: the database throws out open connections and closes its files properly. Windows has no such signal.
+    if (WIN && this.db?.exitCode === null) await this.#run(this.bin('pg_ctl'), ['stop', '-D', this.pgData, '-m', 'fast', '-w', '-t', '15']).catch(() => {})
+    else this.db?.kill('SIGINT')
     await this.#end(this.db, 15_000)
   }
 }

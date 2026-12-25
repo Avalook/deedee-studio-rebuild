@@ -2,7 +2,7 @@
 //   DD_TEST_SEED   a Git repository with the starting content (bare), e.g. a clone of the content repository
 //   DD_TEST_BUILD  the prepared parts, default desktop/build
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -14,6 +14,26 @@ export const BUILD = process.env.DD_TEST_BUILD || path.join(path.dirname(fileURL
 export const SITE_URL = 'https://example.github.io/deedee'
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 export const sh = (command, ...args) => execFileSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+export const WIN = process.platform === 'win32'
+const powershell = (text) => sh('powershell', '-NoProfile', '-NonInteractive', '-Command', `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${text}`)
+
+/** How to start the app for Playwright: the packaged one (DD_TEST_APP: the .app, on Windows its folder), or the sources. */
+export function launch(env) {
+  const desktop = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+  const packed = process.env.DD_TEST_APP
+  if (packed) return { executablePath: path.join(packed, WIN ? 'DeeDee Studio.exe' : 'Contents/MacOS/DeeDee Studio'), args: [], env }
+  return { executablePath: path.join(desktop, 'node_modules/electron/dist', WIN ? 'electron.exe' : 'Electron.app/Contents/MacOS/Electron'), args: [desktop], env }
+}
+/** The program that answers on this port. */
+export const listener = (port) =>
+  Number(WIN ? powershell(`(Get-NetTCPConnection -State Listen -LocalPort ${port}).OwningProcess | Select-Object -First 1`) : sh('lsof', '-nPt', `-iTCP:${port}`, '-sTCP:LISTEN'))
+/** Programs that still have to do with this folder, one per line. */
+export function running(folder) {
+  if (!WIN) return sh('sh', '-c', `ps ax -o command | grep -F "${folder}" | grep -v grep || true`)
+  // Postgres knows the folder by another name; its program file is the app's own.
+  const parts = [folder, BUILD].map((p) => `$_.CommandLine -like '*${p.replaceAll('/', '\\')}*'`).join(' -or ')
+  return powershell(`Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and (${parts}) } | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }`)
+}
 
 /** A folder with content.git and pages.git, standing in for the two repositories on GitHub. */
 export function world() {
@@ -21,12 +41,21 @@ export function world() {
   // A space and Vietnamese letters, as in "Application Support" or a person's name.
   const dir = mkdtempSync(path.join(tmpdir(), 'deedee-test máy của Đức-'))
   // Copy-on-write, so that every test can have its own.
-  sh('cp', '-Rc', SEED, path.join(dir, 'content.git'))
+  if (WIN) cpSync(SEED, path.join(dir, 'content.git'), { recursive: true })
+  else sh('cp', '-Rc', SEED, path.join(dir, 'content.git'))
   sh('git', 'init', '-q', '--bare', '-b', 'gh-pages', path.join(dir, 'pages.git'))
   for (const name of ['content.git', 'pages.git']) sh('git', '-C', path.join(dir, name), 'config', 'uploadpack.allowFilter', 'true')
   const remote = (name) => pathToFileURL(path.join(dir, name)).href
   const config = { contentRemote: remote('content.git'), pagesRemote: remote('pages.git'),pagesBranch: 'gh-pages', siteUrl: SITE_URL }
-  return { dir, config, machine: (name) => path.join(dir, name), end: () => rmSync(dir, { recursive: true, force: true }) }
+  const end = () => {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: WIN ? 10 : 0, retryDelay: 300 })
+    } catch (error) {
+      // Windows keeps files that a program still has open, e.g. the database of an app that a test has cut off.
+      if (!WIN) throw error
+    }
+  }
+  return { dir, config, machine: (name) => path.join(dir, name), end }
 }
 
 /** What visitors would get: a file on the Pages branch. */

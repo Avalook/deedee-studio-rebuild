@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { pathToFileURL } from 'node:url'
 
 import { gitServer } from './git-server.mjs'
 import { client, logOf, makeEngine, online, sh, sleep, world } from './helpers.mjs'
@@ -244,7 +243,7 @@ test('kho dữ liệu chết khi đang bận: mở lại ngay vẫn được', a
   try {
     await e.start()
     await e.take()
-    const { default: pg } = await import(pathToFileURL(path.join(e.root, 'services/publisher/node_modules/pg/lib/index.js')).href)
+    const pg = await e.pg()
     const busy = new pg.Client({ connectionString: e.databaseUrl })
     busy.on('error', () => {})
     await busy.connect()

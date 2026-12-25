@@ -4,19 +4,14 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 
-import { client, makeEngine, sh, world } from './helpers.mjs'
+import { client, makeEngine, world } from './helpers.mjs'
 
 const w = world()
 const one = makeEngine(w, 'may-1')
 let c
 
-/** A 2000x1200 photo in HEIC, made by macOS from one of its own pictures. */
-const photo = () => {
-  const file = path.join(w.dir, 'IMG_0001.HEIC')
-  const source = sh('find', '/System/Library/Desktop Pictures', '-name', '*.heic', '-size', '+100k').split('\n')[0]
-  sh('/usr/bin/sips', '-s', 'format', 'heic', '-z', '1200', '2000', source, '--out', file)
-  return readFileSync(file)
-}
+/** A 2000x1200 picture in HEIC, made by macOS (sips) out of a drawn one, as a phone would store it. */
+const photo = () => readFileSync(new URL('./sample.heic', import.meta.url))
 const upload = (data, name, type) => {
   const form = new FormData()
   form.append('file', new Blob([data], { type }), name)

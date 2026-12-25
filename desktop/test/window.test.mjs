@@ -2,18 +2,15 @@
 //   DD_TEST_APP     a packaged app to test instead of the sources, e.g. ".../DeeDee Studio.app"
 //   DD_TEST_SHOTS   a folder for screenshots
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
 
 import { _electron } from 'playwright'
 
-import { online, onlineId, sh, sleep, world } from './helpers.mjs'
+import { launch, listener, online, onlineId, running, sh, sleep, world } from './helpers.mjs'
 
 const w = world()
-const desktop = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const packed = process.env.DD_TEST_APP
 const shots = process.env.DD_TEST_SHOTS
 const title = `Trang app ${Date.now().toString(36)}`
 let app
@@ -33,7 +30,7 @@ async function open(name, config = w.config) {
   writeFileSync(file, JSON.stringify(config))
   const env = { ...process.env, DD_APP_DATA: data, DD_APP_CONFIG: file }
   delete env.ELECTRON_RUN_AS_NODE
-  app = await _electron.launch(packed ? { executablePath: path.join(packed, 'Contents/MacOS/DeeDee Studio'), args: [], env } : { args: [desktop], env, executablePath: path.join(desktop, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron') })
+  app = await _electron.launch(launch(env))
   for (const stream of [app.process().stdout, app.process().stderr]) stream.on('data', (d) => process.stdout.write(`   [app] ${d}`))
   // Boxes of the system cannot be clicked from here: remember what they said and answer with the prepared choice.
   await app.evaluate(({ dialog }) => {
@@ -171,9 +168,9 @@ test('đăng xuất hay hết phiên: app tự vào lại', async () => {
 
 test('một phần của app chết: tự mở lại', async () => {
   const data = path.join(w.dir, 'may-1')
-  const { cms } = JSON.parse(sh('cat', path.join(data, 'ports.json')))
+  const { cms } = JSON.parse(readFileSync(path.join(data, 'ports.json'), 'utf8'))
   await page.evaluate(() => (window.stillHere = true))
-  process.kill(Number(sh('lsof', '-nPt', `-iTCP:${cms}`, '-sTCP:LISTEN')), 'SIGKILL')
+  process.kill(listener(cms), 'SIGKILL')
   await sleep(1000)
   for (let i = 0; i < 100 && (await page.evaluate(() => fetch('/api/releases/status').then((r) => r.status, () => 0))) !== 200; i++) await sleep(200)
   assert.equal(await page.evaluate(() => fetch('/api/releases/status').then((r) => r.status)), 200, 'vẫn đăng nhập')
@@ -192,7 +189,7 @@ test('thoát: cất nội dung, không để lại chương trình chạy ngầm
   assert.notEqual(head(), before)
   assert.ok(sh('git', '-C', path.join(w.dir, 'content.git'), 'show', 'main:data/_posts_v_locales.jsonl').includes(`${title} khi thoát`), 'bản nháp vừa viết phải nằm trong kho')
   await sleep(500)
-  assert.equal(sh('sh', '-c', `ps ax -o command | grep -F "${data}" | grep -v grep || true`), '')
+  assert.equal(running(data), '')
 })
 
 test('mở lại khi mất mạng: báo rồi vẫn làm việc được, thoát được', async () => {

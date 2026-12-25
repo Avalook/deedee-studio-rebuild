@@ -29,10 +29,20 @@ const MEDIA = path.join(VAR, 'media')
 const BUILD_TIMEOUT_MS = 10 * 60 * 1000
 const HELD = process.env.DD_LOCK_HELD === '1'
 
+const WIN = process.platform === 'win32'
+
 /** rename() over an existing symlink is atomic: readers see the old site or the new one. */
 async function point(link, target) {
   const tmp = `${link}.tmp-${process.pid}`
   await rm(tmp, { force: true })
+  if (WIN) {
+    // Only junctions are open to everybody there, and nothing can be renamed over them. This is the copy on the
+    // person's own machine, so a blink without it does no harm.
+    await symlink(target, tmp, 'junction')
+    await rm(link, { force: true })
+    await rename(tmp, link)
+    return
+  }
   await symlink(path.relative(path.dirname(link), target), tmp)
   await rename(tmp, link)
 }
@@ -56,7 +66,8 @@ function astroBuild(snapshot, outDir) {
         OUT_DIR: outDir,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
-      detached: true,
+      detached: !WIN,
+      windowsHide: true,
     })
     let tail = ''
     const collect = (d) => {
@@ -67,7 +78,8 @@ function astroBuild(snapshot, outDir) {
     child.stderr.on('data', collect)
     const stop = () => {
       try {
-        process.kill(-child.pid, 'SIGKILL')
+        if (WIN) child.kill()
+        else process.kill(-child.pid, 'SIGKILL')
       } catch {
         /* already gone */
       }
