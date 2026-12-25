@@ -51,6 +51,8 @@ function makeAdmin() {
   // (Node's own copy with "dereference" leaves the links further down as they are.)
   if (WIN) copyFollowing(path.join(work, 'apps/cms/.next/standalone'), target)
   else renameSync(path.join(work, 'apps/cms/.next/standalone'), target)
+  // Next sees what the picture library asks for, but not the libraries that Windows loads along with it.
+  for (const name of readdirSync(path.join(work, 'node_modules/@img'))) copyFollowing(path.join(work, 'node_modules/@img', name), path.join(target, 'node_modules/@img', name))
   cpSync(path.join(work, 'apps/cms/.next/static'), path.join(target, 'apps/cms/.next/static'), { recursive: true })
   if (!existsSync(path.join(target, 'apps/cms/server.js'))) throw new Error('Thiếu server.js của trang quản trị.')
   // Next notes down where it was built. Other people's Macs have no such folder, so the tests must not either.
