@@ -4,9 +4,14 @@ name: Windows app
 
 on:
   workflow_dispatch:
+    inputs:
+      from:
+        description: 'Try the installer of this earlier run instead of building a new one (its number)'
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: windows-app
@@ -22,6 +27,7 @@ defaults:
 
 jobs:
   build:
+    if: inputs.from == ''
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -62,6 +68,7 @@ jobs:
 
   try:
     needs: build
+    if: ${{ !cancelled() && (inputs.from != '' || needs.build.result == 'success') }}
     runs-on: windows-latest
     timeout-minutes: 40
     strategy:
@@ -82,6 +89,10 @@ jobs:
         with:
           node-version: 24.22.3
       - uses: actions/download-artifact@v4
+        with:
+          pattern: '{DeeDee-Studio-windows,seed}'
+          run-id: ${{ inputs.from || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Install the app like a person would
         shell: pwsh
         run: |
@@ -102,7 +113,7 @@ jobs:
         working-directory: desktop
         run: |
           bad=0
-          for name in ${{ matrix.files }}; do node --test --test-timeout=600000 "test/$name.test.mjs" || bad=1; done
+          for name in ${{ matrix.files }}; do node --test --test-force-exit --test-timeout=600000 "test/$name.test.mjs" || bad=1; done
           exit $bad
       - uses: actions/upload-artifact@v4
         if: always()

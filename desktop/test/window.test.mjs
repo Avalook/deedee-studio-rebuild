@@ -32,6 +32,16 @@ async function open(name, config = w.config) {
   delete env.ELECTRON_RUN_AS_NODE
   app = await _electron.launch(launch(env))
   for (const stream of [app.process().stdout, app.process().stderr]) stream.on('data', (d) => process.stdout.write(`   [app] ${d}`))
+  try {
+    await prepare()
+  } catch (error) {
+    // Nobody would close it any more.
+    console.log(`   không mở được ${name}: ${error.message}`)
+    app.process().kill('SIGKILL')
+    throw error
+  }
+}
+async function prepare() {
   // Boxes of the system cannot be clicked from here: remember what they said and answer with the prepared choice.
   await app.evaluate(({ dialog }) => {
     globalThis.said = []

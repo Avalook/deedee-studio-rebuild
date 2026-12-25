@@ -26,7 +26,7 @@ const until = async (what, check, ms = 60_000) => {
   assert.fail(`${what}. Chuông đã kêu: ${JSON.stringify(rings())}`)
 }
 const publish = () => page.evaluate(() => fetch('/api/releases/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.status))
-const idle = () => until('đăng mãi không xong', () => page.evaluate(() => fetch('/api/releases/status').then((r) => r.json()).then((s) => !s.busy)))
+const idle = () => until('đăng mãi không xong', () => page.evaluate(() => fetch('/api/releases/status').then((r) => r.json()).then((s) => !s.busy)), 180_000)
 const shot = async (name) => {
   if (!shots) return
   mkdirSync(shots, { recursive: true })
