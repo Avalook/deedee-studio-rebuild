@@ -4,6 +4,8 @@ import { GRAPES_BLOCKS, type GrapesField, type GrapesSubField } from '@dd/ui/gra
 import { puckConfig, type Ctx } from '@dd/ui'
 import type { Component, Editor } from 'grapesjs'
 
+import { blockIcon } from './icons'
+
 /** Ask the host (Payload's media drawer) for a file. */
 export type PickMedia = (kind: 'image' | 'video' | 'any', done: (id: string) => void) => void
 
@@ -41,7 +43,7 @@ const mediaButton = (text: string, onClick: () => void) => {
   const button = document.createElement('button')
   button.type = 'button'
   button.textContent = text
-  button.style.cssText = 'width:100%;padding:6px;cursor:pointer;margin-top:4px'
+  button.className = 'dd-studio__small'
   button.addEventListener('click', onClick)
   return button
 }
@@ -87,7 +89,7 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
     createInput() {
       const box = document.createElement('textarea')
       box.rows = 5
-      box.style.cssText = 'width:100%;padding:4px;background:transparent;border:1px solid #555;color:inherit;resize:vertical'
+      box.style.cssText = 'width:100%;padding:4px;background:transparent;border:1px solid var(--theme-elevation-250);border-radius:6px;color:inherit;resize:vertical'
       return box
     },
     onEvent({ elInput, component, trait: model }: any) {
@@ -108,7 +110,7 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
       const search = document.createElement('input')
       search.placeholder = 'Gõ để tìm…'
       search.setAttribute('aria-label', 'Tìm trong danh sách')
-      search.style.cssText = 'width:100%;margin-bottom:4px;padding:4px;background:transparent;border:1px solid #555;color:inherit;position:sticky;top:0'
+      search.style.cssText = 'width:100%;margin-bottom:4px;padding:4px;background:transparent;border:1px solid var(--theme-elevation-250);border-radius:6px;color:inherit;position:sticky;top:0'
       search.addEventListener('input', (event) => {
         event.stopPropagation()
         // "tro ve" finds "Trở về".
@@ -177,7 +179,7 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
     box.replaceChildren()
     items().forEach((item, i) => {
       const card = document.createElement('div')
-      card.style.cssText = 'border:1px solid #555;padding:6px;margin-bottom:6px;text-align:left'
+      card.style.cssText = 'border:1px solid var(--theme-elevation-250);border-radius:6px;padding:6px;margin-bottom:6px;text-align:left'
       card.append(`${field.itemName} ${i + 1}`)
       for (const sub of field.fields) {
         const change = (value: unknown) => {
@@ -196,7 +198,7 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
           list.dataset.index = String(i)
           list.dataset.key = sub.key
           list.setAttribute('aria-label', `${sub.label} ${i + 1}`)
-          list.style.cssText = 'width:100%;margin-top:4px;padding:4px;background:#444;border:1px solid #555;color:inherit'
+          list.style.cssText = 'width:100%;margin-top:4px;padding:4px;background:var(--theme-input-bg);border:1px solid var(--theme-elevation-250);border-radius:6px;color:inherit'
           for (const [id, label] of sub.type === 'yesno' ? YES_NO : sub.options) list.append(new Option(`${sub.label}: ${label}`, id))
           list.value = chosen(sub, item[sub.key])
           list.addEventListener('change', (event) => {
@@ -216,7 +218,7 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
         input.placeholder = sub.label
         input.setAttribute('aria-label', `${sub.label} ${i + 1}`)
         input.value = sub.translate ? wordOf(item[sub.key], ctx().locale) : String(item[sub.key] ?? '')
-        input.style.cssText = 'width:100%;margin-top:4px;padding:4px;background:transparent;border:1px solid #555;color:inherit'
+        input.style.cssText = 'width:100%;margin-top:4px;padding:4px;background:transparent;border:1px solid var(--theme-elevation-250);border-radius:6px;color:inherit'
         input.addEventListener('change', (event) => {
           event.stopPropagation()
           change(sub.translate ? withWord(items()[i]?.[sub.key], ctx().locale, input.value) : input.value)
@@ -344,7 +346,7 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
     components: Array.from({ length: n }, () => ({ tagName: 'div', name: 'Cột' })),
   })
   const add = (id: string, label: string, category: string, content: unknown, extra: object = {}) =>
-    Blocks.add(id, { label, category, content: content as any, ...extra })
+    Blocks.add(id, { label, category, media: blockIcon(id), content: content as any, ...extra })
 
   add('section', 'Khối (section)', layout, { type: 'dd-box', style: { padding: '48px 24px', 'min-height': '160px' } })
   add('free', 'Vùng tự do', layout, { type: 'dd-box', name: 'Vùng tự do', attributes: { 'data-dd-free': '1' }, classes: ['dd-free'] })
@@ -358,6 +360,12 @@ export function setup(editor: Editor, ctx: () => Ctx, pick: PickMedia) {
     add(type, info.label, deedee, { type: 'dd-block', attributes: { 'data-dd': type } })
   }
 }
+
+/** The four tabs of the panel on the right, in words. */
+const tab = (command: string, label: string) => ({ id: command, command, label, className: 'dd-studio__tab', togglable: false })
+export const PANELS = [
+  { id: 'views', buttons: [tab('open-blocks', 'Khối'), tab('open-tm', 'Thiết lập'), tab('open-sm', 'Kiểu'), tab('open-layers', 'Lớp')] },
+]
 
 /** Device widths follow the breakpoints of the site's own stylesheet. */
 export const DEVICES = [

@@ -1,10 +1,16 @@
 # App DeeDee Studio
 
-App trên Mac để sửa và đăng website. Không cần máy chủ, không cần Docker.
+App trên Mac (chip Apple) và Windows 64-bit để sửa và đăng website. Không cần máy chủ, không cần Docker.
 
 ## Người dùng
 
-**Cài lần đầu**
+**Cài lần đầu trên Windows**
+
+1. Mở tệp `DeeDee-Studio-…-windows.exe`. App tự cài, không hỏi gì, xong thì tự mở.
+2. Windows hiện bảng xanh "Windows protected your PC": bấm **More info**, rồi **Run anyway**. Lý do: app chưa mua chữ ký số.
+3. Dán **mã kích hoạt** do người quản lý website đưa.
+
+**Cài lần đầu trên Mac**
 
 1. Mở tệp `DeeDee-Studio-….dmg`, kéo **DeeDee Studio** vào **Applications**.
 2. Mở app. Mac báo chưa rõ nhà phát triển: vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, kéo xuống, bấm **Vẫn mở**. Chỉ làm một lần.
@@ -16,7 +22,8 @@ App trên Mac để sửa và đăng website. Không cần máy chủ, không c�
 |---|---|
 | Sửa bài, dự án, ảnh | Bấm mục tương ứng ở trang chính |
 | Sửa bố cục trang | Bấm tên trang, kéo thả, **Lưu & duyệt đăng** |
-| Xem trước | **Xem trước**, rồi **Mở bản xem trước** |
+| Xem trước | **Xem trước**, xong thì bản thử tự mở |
+| Giữ một bản ngoài GitHub | Menu **DeeDee Studio → Lưu bản sao toàn bộ nội dung**: một tệp zip có mọi bài, ảnh, video |
 | Đưa lên web | **Đăng website**. Khi khách thật sự thấy bản mới (thường 1–2 phút), chuông kêu và app báo "Web đã hiện bản mới". Đăng hỏng cũng báo |
 | Lấy lại bản web cũ | Mở **Các lần đăng trước** ở cuối trang chính, bấm **Quay lại bản này** |
 
@@ -45,7 +52,9 @@ Mã được mã hoá bằng Keychain của máy người dùng, không nằm tr
 
 Giới hạn của GitHub Pages: cả web 1 GB (đang khoảng 280 MB), mỗi tệp 100 MB. App chặn trước và báo rõ.
 
-Dữ liệu trên máy: `~/Library/Application Support/DeeDee Studio`. Nhật ký: menu **DeeDee Studio → Mở thư mục nhật ký**.
+**Địa chỉ của web cũ:** `services/publisher/old-addresses.json`. Mỗi lần đăng, mỗi địa chỉ trong đó được một trang nhỏ dẫn tới trang mới. Tên có dấu hai chấm thì trang 404 tự dẫn (Windows không tạo được thư mục tên như vậy).
+
+Dữ liệu trên máy: Mac `~/Library/Application Support/DeeDee Studio`, Windows `%APPDATA%\DeeDee Studio`. Nhật ký: menu **DeeDee Studio → Mở thư mục nhật ký**.
 
 ## Lập trình viên
 

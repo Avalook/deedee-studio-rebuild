@@ -29,7 +29,8 @@ export function tokenStore(dir, safeStorage) {
 
 /** May this code write to both repositories? Resolves with null, or with a sentence for the person who typed it. */
 export async function checkToken(token, config, fetcher = fetch) {
-  if (!/^(github_pat_|ghp_|gho_)[A-Za-z0-9_]{20,}$/.test(token)) return 'Mã này không đúng dạng. Mã kích hoạt bắt đầu bằng github_pat_ và là một dòng liền.'
+  // The older kinds (ghp_, gho_) open everything their owner has, so they are not taken.
+  if (!/^github_pat_[A-Za-z0-9_]{20,}$/.test(token)) return 'Mã này không đúng dạng. Mã kích hoạt bắt đầu bằng github_pat_ và là một dòng liền.'
   const auth = `Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`
   for (const [what, remote] of [['cất nội dung', config.contentRemote], ['đăng website', config.pagesRemote]]) {
     if (!remote?.startsWith('https://github.com/')) continue

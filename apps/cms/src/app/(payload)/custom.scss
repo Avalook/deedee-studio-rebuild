@@ -1,0 +1,10 @@
+// People choose pictures by looking at them, not by file name.
+.collection-list--media .file__thumbnail,
+.list-drawer .file__thumbnail {
+  flex: none;
+  width: 88px;
+  min-width: 88px;
+  max-width: none;
+  height: 66px;
+  border-radius: 6px;
+}

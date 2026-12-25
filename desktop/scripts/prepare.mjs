@@ -4,7 +4,7 @@
 // Needs pnpm and the Node version of the project. Run with that Node: it is the one that gets shipped.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, constants, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -48,7 +48,8 @@ function makeAdmin() {
   const target = path.join(out, 'cms')
   rmSync(target, { recursive: true, force: true })
   // A Windows installer cannot carry links: there each becomes what it points to.
-  if (WIN) cpSync(path.join(work, 'apps/cms/.next/standalone'), target, { recursive: true, dereference: true })
+  // (Node's own copy with "dereference" leaves the links further down as they are.)
+  if (WIN) copyFollowing(path.join(work, 'apps/cms/.next/standalone'), target)
   else renameSync(path.join(work, 'apps/cms/.next/standalone'), target)
   cpSync(path.join(work, 'apps/cms/.next/static'), path.join(target, 'apps/cms/.next/static'), { recursive: true })
   if (!existsSync(path.join(target, 'apps/cms/server.js'))) throw new Error('Thiếu server.js của trang quản trị.')
@@ -72,16 +73,67 @@ function* find(dir, pick) {
   }
 }
 
+/** Copies a folder; links become the files they point to. */
+function copyFollowing(from, to) {
+  mkdirSync(to, { recursive: true })
+  for (const name of readdirSync(from)) {
+    const [source, target] = [path.join(from, name), path.join(to, name)]
+    if (statSync(source).isDirectory()) copyFollowing(source, target)
+    else copyFileSync(source, target)
+  }
+}
+
+/** pnpm's flat layout brings the packages of the whole workspace. Keeps only what the given parts can reach. */
+function prune(root, parts) {
+  const needed = new Set()
+  const queue = parts.map((part) => path.join(root, part))
+  while (queue.length) {
+    const dir = realpathSync(queue.pop())
+    if (needed.has(dir)) continue
+    needed.add(dir)
+    const { dependencies, optionalDependencies, peerDependencies, peerDependenciesMeta = {} } = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'))
+    const peers = Object.keys(peerDependencies ?? {}).filter((name) => !peerDependenciesMeta[name]?.optional)
+    for (const name of [...Object.keys({ ...dependencies, ...optionalDependencies }), ...peers]) {
+      for (let at = dir; ; at = path.dirname(at)) {
+        const found = path.join(at, 'node_modules', name)
+        if (existsSync(path.join(found, 'package.json'))) {
+          queue.push(found)
+          break
+        }
+        if (at === root || at === path.dirname(at)) break
+      }
+    }
+  }
+  const clean = (modules) => {
+    if (!existsSync(modules)) return
+    for (const name of readdirSync(modules)) {
+      const full = path.join(modules, name)
+      if (name.startsWith('@')) {
+        clean(full)
+        continue
+      }
+      if (name.startsWith('.')) continue
+      if (!existsSync(full) || !needed.has(realpathSync(full))) rmSync(full, { recursive: true, force: true })
+      else if (!lstatSync(full).isSymbolicLink()) clean(path.join(full, 'node_modules'))
+    }
+  }
+  for (const part of ['', ...parts]) clean(path.join(root, part, 'node_modules'))
+}
+
 function makeBuilder() {
-  const target = path.join(out, 'builder')
+  // Only to try the Windows layout on a Mac.
+  const FLAT = WIN || process.env.DD_FLAT === '1'
+  const target = realpathSync(out) + path.sep + 'builder'
   sources(target, ['apps/web', 'packages/ui', 'services'])
   rmSync(path.join(target, 'services/forms'), { recursive: true, force: true })
   // The lockfile lists the whole workspace; only these parts and what they need are installed. The flat layout
   // would bring the admin's packages as well, so this one keeps pnpm's own (relative links into node_modules/.pnpm).
   // Not on Windows: its links hold full paths of this machine, and an installer cannot carry them. Flat, only the
   // links between our own parts are left; the app makes those itself, see #installBuilder in src/engine.mjs.
-  install(target, '--prod', ...(WIN ? ['--config.node-linker=hoisted'] : []), '--filter', '@dd/web...', '--filter', '@dd/publisher', '--filter', '@dd/static')
-  if (WIN) {
+  install(target, '--prod', ...(FLAT ? ['--config.node-linker=hoisted'] : []), '--filter', '@dd/web...', '--filter', '@dd/publisher', '--filter', '@dd/static')
+  if (FLAT) {
+    prune(target, ['apps/web', 'packages/ui', 'services/publisher', 'services/static'])
+    for (const dir of [...find(target, (entry) => entry.isDirectory() && entry.name === '.bin')]) rmSync(dir, { recursive: true, force: true })
     const links = [...find(target, (entry) => entry.isSymbolicLink())].map((link) => [link, realpathSync(link)])
     for (const [link, to] of links) {
       if (path.relative(target, to).startsWith('..')) throw new Error(`Liên kết ra ngoài: ${link} -> ${to}`)
@@ -95,6 +147,20 @@ function makeBuilder() {
   for (const name of ['.modules.yaml', '.pnpm-workspace-state-v1.json']) rmSync(path.join(target, 'node_modules', name), { force: true })
   // Command shortcuts with this machine's paths in them; the app starts everything by its real file.
   for (const dir of [...find(target, (entry) => entry.isDirectory() && entry.name === '.bin')]) rmSync(dir, { recursive: true, force: true })
+  // More than half of what gets installed is never touched when the finished site is built: test tools, compilers for
+  // languages that the site does not use, notes for programmers. Building the same content gives the same files.
+  const unused = /^(?:happy-dom|esbuild|@esbuild\/.+|@img\/.+|@tiptap\/.+|sharp|sass|prismjs|undici|@types\/.+|@babel\/(?:types|parser)|csstype|@puckeditor\/cli|@shikijs\/langs)$/
+  const packageOf = (dir) => dir.replaceAll('\\', '/').match(/\/node_modules\/((?:@[^/]+\/)?[^/@.][^/]*)$/)?.[1] ?? ''
+  const drop = (folder) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const full = path.join(folder, entry.name)
+      if (unused.test(packageOf(full)) || (/\.(?:map|d\.[mc]?ts)$/.test(entry.name) && !full.includes(path.join('astro', 'templates')))) rmSync(full, { recursive: true, force: true })
+      else if (entry.isDirectory()) drop(full)
+    }
+  }
+  drop(path.join(target, 'node_modules'))
+  for (const dir of ['apps/web', 'packages/ui']) if (existsSync(path.join(target, dir, 'node_modules'))) drop(path.join(target, dir, 'node_modules'))
+  for (const link of [...find(target, (entry) => entry.isSymbolicLink())]) if (!existsSync(link)) rmSync(link, { force: true })
   const hash = createHash('sha256').update(read('git', ['rev-parse', 'HEAD'], { cwd: repo })).update(String(Date.now())).digest('hex').slice(0, 10)
   writeFileSync(path.join(target, 'BUILD'), `${JSON.parse(readFileSync(path.join(desktop, 'package.json'), 'utf8')).version}-${hash}\n`)
 }

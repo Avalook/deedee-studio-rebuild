@@ -27,10 +27,12 @@ export default buildConfig({
   admin: {
     user: Users.slug,
     importMap: { baseDir: path.resolve(dirname) },
+    dateFormat: 'HH:mm dd/MM/yyyy',
     components: {
+      graphics: { Icon: '/components/HomeIcon#HomeIcon' },
       beforeDashboard: ['/components/PublishPanel#PublishPanel'],
       actions: ['/components/ReleaseBell#ReleaseBell'],
-      providers: ['/components/ReleaseBell#ReleaseNews'],
+      providers: ['/components/ReleaseBell#ReleaseNews', '/components/StartInVietnamese#StartInVietnamese'],
       afterNavLinks: ['/components/ContactsLink#ContactsLink'],
       views: {
         studio: { Component: '/components/studio/StudioView#StudioView', path: '/studio/:id' },
@@ -38,7 +40,7 @@ export default buildConfig({
         contacts: { Component: '/components/ContactsView#ContactsView', path: '/lien-he' },
       },
     },
-    meta: { titleSuffix: ' · DeeDee CMS' },
+    meta: { titleSuffix: ' · DeeDee Studio' },
   },
   collections: [Pages, Projects, Posts, Testimonials, Partners, Media, Templates, Releases, Users],
   globals: [Settings],
@@ -48,7 +50,7 @@ export default buildConfig({
     fallbackLanguage: 'vi',
     translations: {
       vi: {
-        general: { collections: 'Nội dung', globals: 'Cấu hình chung' },
+        general: { collections: 'Nội dung', globals: 'Cấu hình chung', dashboard: 'Trang chính' },
         // "Published" would sound like "visitors see it", but that takes "Đăng website" on the home screen.
         version: {
           publishChanges: 'Duyệt để đăng',

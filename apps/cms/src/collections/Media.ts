@@ -1,7 +1,7 @@
 import { APIError, type CollectionConfig } from 'payload'
 
 import { adminOrEditor, anyRole, assignId, canPublish, idField } from '../access'
-import { heicToJpeg } from '../lib/heic'
+import { prepareUpload } from '../lib/picture'
 import { findReferences } from '../lib/refs'
 import { MEDIA_DIR } from '../paths'
 
@@ -19,7 +19,7 @@ export const Media: CollectionConfig = {
   slug: 'media',
   labels: { singular: 'Ảnh / video', plural: 'Thư viện ảnh / video' },
   // Without this the media list (and the picker in the studio) searches by id only.
-  admin: { useAsTitle: 'filename', listSearchableFields: ['filename', 'alt'], defaultColumns: ['filename', 'alt', 'kind'] },
+  admin: { useAsTitle: 'filename', listSearchableFields: ['filename', 'alt'], defaultColumns: ['filename', 'alt', 'kind'], pagination: { defaultLimit: 50 } },
   access: {
     // Files stay readable by name so the editor canvas can show them; on a server the list needs a login.
     read: ({ req }) => Boolean(req.user) || !process.env.PUBLIC_CMS_URL || Boolean(req.pathname?.includes('/file/')),
@@ -37,7 +37,7 @@ export const Media: CollectionConfig = {
         if (operation === 'update' && (req.file || req.query?.uploadEdits))
           throw new APIError('Không thay được tệp của ảnh đã có. Hãy tải ảnh mới rồi chọn nó trong bản nháp.', 400, null, true)
         if (operation === 'create' && req.file) {
-          await heicToJpeg(req.file)
+          await prepareUpload(req.file)
           req.file.name = safeName(req.file.name)
         }
         return args
@@ -83,8 +83,9 @@ export const Media: CollectionConfig = {
     { name: 'alt', label: 'Mô tả ảnh (alt)', type: 'text', localized: true },
     {
       name: 'kind',
+      label: 'Loại',
       type: 'select',
-      options: ['image', 'video'],
+      options: [{ value: 'image', label: 'Ảnh' }, { value: 'video', label: 'Video' }],
       admin: { readOnly: true },
     },
     {

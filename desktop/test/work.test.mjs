@@ -1,6 +1,6 @@
 // A working day in the app: first start, write, add a picture, preview, publish, go back, carry on elsewhere.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 
@@ -53,6 +53,68 @@ test('đăng lần đầu: đủ trang, đúng địa chỉ, không để lọt 
     /* git grep ends with 1 when nothing matches */
   }
   assert.equal(leaks, '')
+})
+
+test('địa chỉ của web cũ dẫn tới trang mới', async () => {
+  for (const [old, now] of [['blog', '/deedee/news/'], ['en/blog', '/deedee/en/news/'], ['portfolio-tabs/2', '/deedee/our-work/?tab=2']]) {
+    assert.ok(online(w, `${old}/index.html`)?.includes(`url=${now}"`), old)
+  }
+  // What a visitor's browser does with the script of the "not found" page.
+  const script = online(w, '404.html').match(/<script>([\s\S]+)<\/script>/)[1]
+  const follow = (old) =>
+    new Promise((done) => {
+      const exists = (url) => online(w, `${decodeURIComponent(url).replace(/^\/deedee\//, '')}index.html`) !== null
+      const location = { pathname: `/deedee/${old.split('/').map(encodeURIComponent).join('/')}`, replace: done }
+      new Function('location', 'fetch', script)(location, async (url) => ({ ok: exists(url) }))
+      setTimeout(done, 2000, null)
+    })
+  const lost = []
+  for (const old of JSON.parse(readFileSync(new URL('../../services/publisher/old-addresses.json', import.meta.url), 'utf8'))) {
+    const page = online(w, `${old}/index.html`)
+    const to = page ? page.match(/url=([^"]+)"/)?.[1] : await follow(old)
+    if (!to || online(w, `${decodeURIComponent(to.split('?')[0]).replace(/^\/deedee\//, '')}index.html`) === null) lost.push(old)
+  }
+  assert.deepEqual(lost, [])
+  assert.equal(await follow('khong-co-trang-nay'), null)
+})
+
+test('bài mới: tự có đường dẫn, nhân bản được, không duyệt được khi thiếu tiếng Việt', async () => {
+  const made = await c.call('POST', '/api/posts?locale=vi&draft=true', { title: `Trở về ${mark}`, _status: 'draft' })
+  assert.equal(made.status, 201, made.text)
+  assert.match(made.json.doc.slug, /^tro-ve-bai-thu-[a-z0-9]+$/)
+  const copy = await c.call('POST', `/api/posts/${made.json.doc.id}/duplicate?locale=vi&draft=true`, { _status: 'draft' })
+  assert.ok(copy.status < 300, copy.text)
+  assert.ok(copy.json.doc.slug && copy.json.doc.slug !== made.json.doc.slug, copy.text)
+  const english = await c.call('POST', '/api/posts?locale=en&draft=true', { title: 'Only English', _status: 'draft' })
+  if (english.status < 300) {
+    const approved = await c.call('PATCH', `/api/posts/${english.json.doc.id}?locale=en`, { title: 'Only English', cover: post.cover, _status: 'published' })
+    assert.equal(approved.status, 400, approved.text)
+    assert.match(approved.text, /tiếng Việt/)
+  }
+  for (const doc of [made, copy, english]) if (doc.json?.doc) await c.call('DELETE', `/api/posts/${doc.json.doc.id}`)
+})
+
+test('tìm bài không phân biệt chữ hoa, chữ thường; tệp sai loại bị từ chối bằng tiếng Việt', async () => {
+  const found = async (word) => (await c.call('GET', `/api/posts?limit=1&depth=0&locale=vi&where[title][like]=${encodeURIComponent(word)}`)).json.totalDocs
+  const count = await found('hoạt')
+  assert.ok(count > 1)
+  assert.equal(await found('HOẠT'), count)
+  for (const [name, type] of [['a.txt', 'text/plain'], ['gia.jpg', 'image/jpeg']]) {
+    const form = new FormData()
+    form.append('file', new Blob(['không phải ảnh'], { type }), name)
+    form.append('_payload', '{}')
+    const answer = await c.call('POST', '/api/media', form)
+    assert.equal(answer.status, 400, answer.text)
+    assert.match(answer.text, /App chỉ nhận|Không đọc được ảnh/)
+  }
+})
+
+test('lưu bản sao: một tệp zip đủ bài và ảnh', async () => {
+  const file = path.join(w.dir, 'bản sao.zip')
+  await one.copyTo(file)
+  const bytes = readFileSync(file)
+  assert.equal(bytes.subarray(0, 2).toString(), 'PK')
+  for (const name of ['data/posts.jsonl', 'manifest.json', 'media/']) assert.ok(bytes.includes(name), name)
 })
 
 test('sửa bài, tải ảnh: chưa đăng thì khách chưa thấy, xem trước thì thấy', async () => {

@@ -48,6 +48,8 @@ try {
   const line = (role, email, password) => `${role} ${email} ${password}`
   writeFileSync(path.join(account, 'ACCOUNTS.local.txt'), [line('admin', 'app@deedee.local', engine.password), line('editor', 'editor@deedee.test', engine.keys.secret), line('designer', 'designer@deedee.test', engine.keys.secret)].join('\n'))
   execFileSync(process.execPath, [path.join(repo, 'scripts/seed.mjs'), '--media', pictures], { stdio: 'inherit', env: { ...process.env, CMS_URL: engine.origin, DD_VAR: account } })
+  // The real pages were moved to the drag-and-drop studio long ago.
+  execFileSync(process.execPath, [path.join(repo, 'scripts/pages-to-studio.mjs'), '--write'], { stdio: 'inherit', env: { ...process.env, CMS_URL: engine.origin, DD_VAR: account } })
   await engine.save('Nội dung để thử')
   // It has to be good enough to go online.
   const release = await (await client(engine)).job('preview')

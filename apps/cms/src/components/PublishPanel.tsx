@@ -3,9 +3,9 @@
 import { Button } from '@payloadcms/ui'
 
 import { askText } from './askText'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import './publish-panel.css'
-import { overdue, refresh, useReleases } from './releases'
+import { newest, overdue, refresh, useReleases } from './releases'
 
 type Row = {
   id: string
@@ -20,12 +20,12 @@ type Row = {
 type Entry = Row & { type: string; edit: string; path: string; where?: string }
 
 /** The menu on the left starts closed on a laptop screen: the everyday places are here too. */
-const SECTIONS = [
-  ['collections/projects', 'Dự án'],
-  ['collections/posts', 'Bài viết'],
-  ['collections/media', 'Ảnh / video'],
-  ['collections/testimonials', 'Nhận xét'],
-  ['collections/partners', 'Đối tác'],
+const SECTIONS: [href: string, label: string, add?: boolean][] = [
+  ['collections/projects', 'Dự án', true],
+  ['collections/posts', 'Bài viết', true],
+  ['collections/media', 'Ảnh / video', true],
+  ['collections/testimonials', 'Nhận xét', true],
+  ['collections/partners', 'Đối tác', true],
   ['globals/settings', 'Menu, chân trang'],
   ['lien-he', 'Khách liên hệ'],
 ]
@@ -87,11 +87,20 @@ export function PublishPanel() {
       })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) setMessage(json.message ?? json.errors?.[0]?.message ?? `Lỗi ${res.status}`)
+      else if (path === 'preview') asked.current = json.releaseId
     } catch {
       setMessage('Không gửi được yêu cầu. Kiểm tra kết nối tới CMS.')
     }
     await refresh()
   }
+
+  // The preview that was asked for here opens by itself as soon as it is made.
+  const asked = useRef<string | null>(null)
+  useEffect(() => {
+    if (!asked.current || data?.releases.find((r) => r.id === asked.current)?.status !== 'ready') return
+    asked.current = null
+    window.open(data.previewUrl, '_blank')
+  }, [data])
 
   /** A new page built by drag and drop, opened straight in the studio. */
   const newPage = async () => {
@@ -123,10 +132,13 @@ export function PublishPanel() {
   const history = data?.releases.filter((r) => r.action !== 'preview') ?? []
 
   let status: [string, string] | undefined
-  if (busy) status = ['wait', data?.desktop ? 'Đang chuẩn bị và gửi lên mạng…' : 'Đang chuẩn bị…']
+  if (busy && data?.releases[0]?.action === 'preview') status = ['wait', 'Đang làm bản xem trước, xong sẽ tự mở…']
+  else if (busy) status = ['wait', data?.desktop ? 'Đang chuẩn bị và gửi lên mạng…' : 'Đang chuẩn bị…']
   else if (failed) status = ['bad', `${failed.action === 'preview' ? 'Chưa tạo được bản xem trước' : 'Chưa đăng được'}. Website vẫn giữ bản cũ.`]
   else if (live && overdue(data)) status = ['', 'Chưa thấy bản đăng từ máy này trên web: có thể máy khác vừa đăng, hoặc đang mất mạng.']
   else if (live && data?.online === false) status = ['wait', 'Đã gửi lên mạng. Chuông sẽ báo khi web hiện bản mới, thường sau 1–2 phút.']
+  // Going back changes the website only: the mistake is still in the content and would go out again.
+  else if (newest(data)?.action === 'rollback') status = ['wait', 'Web đang ở bản cũ. Sửa phần bị sai trước khi bấm đăng lại.']
   else if (count) status = ['wait', 'Có nội dung đã duyệt đang chờ đăng.']
   else if (live && data?.online) status = ['ok', 'Khách đang xem bản mới nhất.']
 
@@ -141,31 +153,45 @@ export function PublishPanel() {
   return (
     <div className="dd-home">
       <section className="dd-home__publish">
-        <div className="dd-home__head">
-          <h2>Đăng website</h2>
-          <a href="/admin/huong-dan">Hướng dẫn</a>
+        <div className="dd-home__bar">
+          <div>
+            <h2>Đăng website</h2>
+            {status && <p role="status" className={`dd-home__status dd-home__status--${status[0]}`}>{status[1]}</p>}
+          </div>
+          <div className="dd-home__actions">
+            <Button buttonStyle="secondary" disabled={busy} onClick={() => post('preview')}>
+              Xem trước
+            </Button>
+            {data?.canPublish && (
+              <Button disabled={busy} onClick={() => confirm('Đăng nội dung đã duyệt lên website?') && post('publish')}>
+                Đăng website
+              </Button>
+            )}
+          </div>
         </div>
-        {status && <p role="status" className={`dd-home__status dd-home__status--${status[0]}`}>{status[1]}</p>}
         {failed?.error && <p className="dd-home__error">{failed.error.slice(0, 600)}</p>}
         {(message || problem) && (
           <p role="alert" className="dd-home__error">{message || 'Không đọc được trạng thái đăng bài. Đợi vài giây rồi thử lại.'}</p>
         )}
-        <div className="dd-home__actions">
-          {data?.canPublish && (
-            <Button disabled={busy} onClick={() => confirm('Đăng nội dung đã duyệt lên website?') && post('publish')}>
-              Đăng website
-            </Button>
+        <div className="dd-home__links">
+          {data && <a href={data.siteUrl} target="_blank" rel="noreferrer">Mở website ↗</a>}
+          {data?.releases.some((r) => r.action === 'preview' && r.status === 'ready') && (
+            <a href={data.previewUrl} target="_blank" rel="noreferrer">Mở bản xem trước gần nhất ↗</a>
           )}
-          <Button buttonStyle="secondary" disabled={busy} onClick={() => post('preview')}>
-            Xem trước
-          </Button>
-          {data && (
-            <>
-              <a href={data.previewUrl} target="_blank" rel="noreferrer">Mở bản xem trước ↗</a>
-              <a href={data.siteUrl} target="_blank" rel="noreferrer">Mở website ↗</a>
-            </>
-          )}
+          <a href="/admin/huong-dan">Hướng dẫn</a>
         </div>
+      </section>
+
+      <section>
+        <div className="dd-home__head"><h2>Nội dung</h2></div>
+        <ul className="dd-home__tiles">
+          {SECTIONS.filter(([href]) => data && !(data.desktop && href === 'lien-he')).map(([href, label, add]) => (
+            <li key={href}>
+              <a href={`/admin/${href}`}>{label}</a>
+              {add && <a className="dd-home__add" href={`/admin/${href}/create?locale=vi`} aria-label={`Thêm ${label.toLowerCase()}`}>+ Thêm</a>}
+            </li>
+          ))}
+        </ul>
       </section>
 
       {recent.length > 0 && (
@@ -192,15 +218,6 @@ export function PublishPanel() {
           </ul>
         </section>
       )}
-
-      <section>
-        <div className="dd-home__head"><h2>Nội dung</h2></div>
-        <ul className="dd-home__tiles">
-          {SECTIONS.filter(([href]) => data && !(data.desktop && href === 'lien-he')).map(([href, label]) => (
-            <li key={href}><a href={`/admin/${href}`}>{label}</a></li>
-          ))}
-        </ul>
-      </section>
 
       <section>
         <div className="dd-home__head">
@@ -232,7 +249,7 @@ export function PublishPanel() {
                     buttonStyle="secondary"
                     size="small"
                     disabled={busy}
-                    onClick={() => confirm('Đưa website về bản này?') && post('rollback', { releaseId: r.id })}
+                    onClick={() => confirm('Đưa website về bản này?\n\nChỉ web quay lại. Nội dung trong app giữ nguyên, nên hãy sửa phần bị sai trước khi đăng lần sau.') && post('rollback', { releaseId: r.id })}
                   >
                     Quay lại bản này
                   </Button>

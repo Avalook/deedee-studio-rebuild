@@ -72,11 +72,18 @@ function openOutside(url) {
   if (/^(https?|mailto|tel):/i.test(url)) void shell.openExternal(url)
 }
 
+let preview
 function openPreview(url) {
+  // One window for every preview: a new one each time leaves a pile of old copies on the screen.
+  if (preview && !preview.isDestroyed()) {
+    if (preview.isMinimized()) preview.restore()
+    preview.focus()
+    return void preview.loadURL(url).catch(note)
+  }
   // Its own storage: a page under construction cannot reach the admin's sign-in.
-  const preview = new BrowserWindow({ width: 1280, height: 860, title: 'Xem trước', webPreferences: { ...web, partition: 'preview' } })
+  preview = new BrowserWindow({ width: 1280, height: 860, title: 'Xem trước', webPreferences: { ...web, partition: 'preview' } })
   guard(preview)
-  void preview.loadURL(url)
+  void preview.loadURL(url).catch(note)
 }
 
 /** The admin stays in the app, the preview gets its own window, everything else opens in the person's browser. */
@@ -490,6 +497,30 @@ async function takeNewest(ask = true) {
   if (!leaving) await backToWork()
 }
 
+/** A copy outside GitHub, on a drive that the person chooses. */
+async function copyOut() {
+  const day = new Date().toLocaleDateString('sv')
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    title: 'Lưu bản sao toàn bộ nội dung',
+    message: 'Gồm mọi bài, bản nháp, ảnh và video. Nên để ở ổ cứng ngoài.',
+    defaultPath: path.join(app.getPath('documents'), `DeeDee-noi-dung-${day}.zip`),
+    filters: [{ name: 'Tệp nén', extensions: ['zip'] }],
+  })
+  if (canceled || !filePath) return
+  win.setProgressBar(2)
+  try {
+    await engine.copyTo(filePath)
+    const size = Math.round(statSync(filePath).size / 1024 / 1024)
+    const { response } = await dialog.showMessageBox(win, { type: 'info', message: 'Đã lưu bản sao.', detail: `${path.basename(filePath)} (${size} MB). Ảnh và video nằm trong thư mục "media".`, buttons: ['Xong', 'Mở thư mục'], defaultId: 0 })
+    if (response === 1) shell.showItemInFolder(filePath)
+  } catch (error) {
+    note(error)
+    dialog.showErrorBox('Chưa lưu được bản sao', error.code === 'LOCKED' ? error.message : `${explain(error)}\n\nNội dung vẫn còn nguyên trên máy này.`)
+  } finally {
+    win.setProgressBar(-1)
+  }
+}
+
 /** The code in use stays until a new one has been checked. */
 function askToken() {
   asking++
@@ -594,6 +625,7 @@ const menu = () =>
         { type: 'separator' },
         { id: 'save', label: 'Cất nội dung ngay', click: working(() => save({ wait: 120_000 })) },
         { id: 'take', label: 'Lấy nội dung mới nhất…', click: working(takeNewest) },
+        { id: 'copy', label: 'Lưu bản sao toàn bộ nội dung…', click: working(copyOut) },
         { type: 'separator' },
         { label: 'Đổi mã kích hoạt…', click: () => void changeToken() },
         { label: 'Mở thư mục nhật ký', click: () => void shell.openPath(logs) },

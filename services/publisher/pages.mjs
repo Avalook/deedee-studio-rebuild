@@ -2,12 +2,15 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
+import { legacyTarget, SAME_PAGE } from '../static/legacy.mjs'
 import { cloneTree } from './clone.mjs'
 import { clearLocks, git, PID, remoteHead } from './git.mjs'
 
 const FORM_FAILED = { vi: 'Form chưa nối. Vui lòng gửi email tới contact@deedeestudio.net.', en: 'This form is not connected yet. Please email contact@deedeestudio.net.' }
-// Second names of a page that old articles still link to. A static host cannot redirect, so each gets a tiny page.
-const SAME_PAGE = { aboutus: 'studio', careers: 'carrers', activities: 'news', explore: 'news' }
+// Addresses of the old website that have changed. A static host cannot redirect, so each gets a tiny page.
+const OLD = JSON.parse(readFileSync(new URL('./old-addresses.json', import.meta.url), 'utf8'))
+// On the "not found" page: the same rules as in ../static/legacy.mjs for names that no list has foreseen.
+const NEW_NAME = `(function(){try{var b=BASE,p=decodeURIComponent(location.pathname).slice(b.length).normalize('NFC'),t=function(a){return p.replace(/&/g,a).replace(/['’"“”:;,.!?()[\\]+]/g,'').replace(/-{2,}/g,'-').replace(/-(?=\\/|$)/g,'').replace(/\\/$/,'')},c=[t('and'),t('')];(function next(){var x=c.shift();if(!x)return;if(x===p.replace(/\\/$/,''))return next();var u=b+x.split('/').map(encodeURIComponent).join('/')+'/';fetch(u,{method:'HEAD'}).then(function(r){r.ok?location.replace(u):next()},next)})()}catch(e){}})()`
 // GitHub's limits: 1 GB for a site, 100 MB for a file.
 const MAX_SITE = 950 * 1024 * 1024
 const MAX_FILE = 99 * 1024 * 1024
@@ -54,20 +57,26 @@ export async function makePagesCopy({ from, to, url, id, hidden = true, formWork
   }
   if (total > MAX_SITE) throw new Error(`Website nặng ${Math.round(total / 1024 / 1024)} MB, GitHub chỉ nhận tới 1 GB. Bớt ảnh hoặc video rồi đăng lại.`)
 
-  const moved = (target) =>
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta http-equiv="refresh" content="0;url=${base}/${target}/"><title>DeeDee</title></head><body><a href="${base}/${target}/">DeeDee</a></body></html>`
-  for (const lang of ['', 'en/']) {
-    for (const [old, now] of Object.entries(SAME_PAGE)) {
-      const folder = path.join(to, `${lang}${old}`)
-      if (existsSync(folder) || !existsSync(path.join(to, `${lang}${now}`, 'index.html'))) continue
-      mkdirSync(folder, { recursive: true })
-      writeFileSync(path.join(folder, 'index.html'), moved(`${lang}${now}`))
-    }
+  // Search engines treat an immediate refresh with a canonical address as "moved for good".
+  const moved = (target) => {
+    const href = escaped(`${base}${target}`)
+    return `<!doctype html><html><head><meta charset="utf-8">${robots}<link rel="canonical" href="${escaped(new URL(target.replace(/^\//, ''), `${url}/`).href)}"><meta http-equiv="refresh" content="0;url=${href}"><title>DeeDee</title></head><body><a href="${href}">DeeDee</a></body></html>`
+  }
+  const names = [...['', 'en/'].flatMap((lang) => Object.keys(SAME_PAGE).map((old) => lang + old)), ...OLD]
+  for (const old of names) {
+    // Windows has no file names with a colon: those few are left to the script in 404.html.
+    if (/[:<>"|?*\\]/.test(old)) continue
+    const folder = path.join(to, old)
+    if (existsSync(path.join(folder, 'index.html'))) continue
+    const found = await legacyTarget(to, `/${old.split('/').map(encodeURIComponent).join('/')}`)
+    if (!found) continue
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(path.join(folder, 'index.html'), moved(found.to.includes('?') ? found.to.replace('?', '/?') : `${found.to}/`))
   }
   if (!existsSync(path.join(to, '404.html'))) {
     writeFileSync(
       path.join(to, '404.html'),
-      `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Không tìm thấy trang | DeeDee</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;text-align:center;padding:24px;background:#1b1333;color:#fff;font:18px/1.5 system-ui,sans-serif}a{color:#ffd24a}</style></head><body><h1>Không tìm thấy trang</h1><p>Trang này đã đổi địa chỉ hoặc không còn nữa.</p><p><a href="${base}/">Về trang chủ</a> · <a href="${base}/en/">English</a></p></body></html>`,
+      `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Không tìm thấy trang | DeeDee</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;text-align:center;padding:24px;background:#1b1333;color:#fff;font:18px/1.5 system-ui,sans-serif}a{color:#ffd24a}</style></head><body><h1>Không tìm thấy trang</h1><p>Trang này đã đổi địa chỉ hoặc không còn nữa.</p><p><a href="${base}/">Về trang chủ</a> · <a href="${base}/en/">English</a></p><script>${NEW_NAME.replace('BASE', JSON.stringify(base))}</script></body></html>`,
     )
   }
   writeFileSync(path.join(to, '.nojekyll'), '')

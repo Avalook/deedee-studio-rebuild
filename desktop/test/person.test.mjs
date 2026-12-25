@@ -151,6 +151,19 @@ test('thoát khi còn bài chưa lưu mà chọn Ở lại: app dùng tiếp đ�
   assert.ok(saved('Vẫn dùng tiếp được'))
 })
 
+test('lưu bản sao từ menu: có tệp ở chỗ đã chọn, chỗ không ghi được thì báo', async () => {
+  const file = path.join(w.dir, 'bản sao.zip')
+  const pick = (to) => app.evaluate(({ dialog }, filePath) => void (dialog.showSaveDialog = async () => ({ canceled: false, filePath })), to)
+  await pick(file)
+  await forget()
+  await menu('copy')
+  await heard('Đã lưu bản sao')
+  assert.equal(readFileSync(file).subarray(0, 2).toString(), 'PK')
+  await pick(path.join(w.dir, 'không có thư mục này', 'x.zip'))
+  await menu('copy')
+  await heard('Chưa lưu được bản sao')
+})
+
 test('lấy nội dung mới nhất từ menu: đóng trang, lấy, mở lại; còn bài chưa lưu thì hỏi', async () => {
   elsewhere()
   await unsaved(page)

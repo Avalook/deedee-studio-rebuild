@@ -234,6 +234,13 @@ export class ContentStore {
     return { commit, changed: true }
   }
 
+  /** Everything as it is now, in one zip file for a drive of one's own. Needs no network. */
+  async copyTo(file) {
+    const { commit } = await this.commit('Lưu bản sao')
+    // Pictures are packed already: squeezing them again takes minutes and gains nothing.
+    await git(['archive', '--format=zip', '-0', '-o', file, commit], { cwd: this.dir, timeout: 60 * 60 * 1000 })
+  }
+
   /** Saves everything and sends it. Throws GitError('behind') when another machine has saved something newer. */
   async save(message = 'Cất nội dung') {
     const { commit, changed } = await this.commit(message)

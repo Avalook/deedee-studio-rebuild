@@ -11,7 +11,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 
 import { askText } from '../askText'
 import { siteLinks, unknownLinks } from './links'
-import { DEVICES, SECTORS, setup } from './setup'
+import { DEVICES, PANELS, SECTORS, setup } from './setup'
 import { bakeEnglish, collectRows, type Row } from './translations'
 import { vi } from './vi'
 import './studio.css'
@@ -90,8 +90,9 @@ function showChrome(editor: Editor, ctx: Ctx) {
     const aids = doc.createElement('style')
     aids.id = 'dd-canvas-aids'
     // Editor only. An empty column is zero pixels tall, so nothing could be dropped into it.
+    // GrapesJS paints the page white; the website's own background is on <html>.
     aids.textContent =
-      '.dd-cols>div{min-height:96px;outline:1px dashed #b9b9b9}' +
+      'html body{background-color:transparent}.dd-cols>div{min-height:96px;outline:1px dashed #b9b9b9}' +
       '[data-gjs-type=wrapper]>:is(h1,h2,h3,h4,p,ul,ol){padding-inline:24px}[data-gjs-type=wrapper]>a{margin-inline:24px}[data-gjs-type=wrapper]>img{max-width:calc(100% - 48px);margin-inline:24px}'
     doc.head.append(aids)
   }
@@ -116,6 +117,8 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const editorRef = useRef<Editor | null>(null)
   const [ready, setReady] = useState(false)
+  const [device, setDevice] = useState('desktop')
+  const more = useRef<HTMLDetailsElement>(null)
   const [locale, setLocale] = useState<Locale>('vi')
   const [header, setHeader] = useState<HeaderLook>('cream')
   /** The website is being rebuilt with what has been approved. */
@@ -196,7 +199,10 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
         width: 'auto',
         storageManager: false,
         i18n: { locale: 'vi', localeFallback: 'en', detectLocale: false, messages: { vi } },
+        // Devices, undo and saving are in our own bar above.
         deviceManager: { devices: DEVICES },
+        showDevices: false,
+        panels: { defaults: PANELS as any },
         // Style the selected element only. By default a change goes to its class: one heading restyles them all.
         selectorManager: { componentFirst: true },
         styleManager: { sectors: SECTORS as any },
@@ -236,6 +242,9 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
         load(editor!, 'vi')
         setTimeout(frame, 300)
         editor!.Panels.getButton('views', 'open-blocks')?.set('active', true)
+        editor!.runCommand('sw-visibility')
+        // The settings on the right follow an undo as well.
+        editor!.on('undo redo', () => editor!.getSelected()?.getTraits().forEach((trait) => trait.targetUpdated()))
         editor!.on('update', () => (dirty.current = true))
         void loadTemplates(editor!)
         setReady(true)
@@ -313,6 +322,26 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
     }
   }
 
+  // Cmd+S or Ctrl+S saves the draft, also while the page itself has the focus.
+  const saveNow = useRef(() => {})
+  saveNow.current = () => {
+    if (!busy) void save(false)
+  }
+  useEffect(() => {
+    if (!ready) return
+    const press = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return
+      event.preventDefault()
+      saveNow.current()
+    }
+    const editor = editorRef.current!
+    const inside = () => editor.Canvas.getDocument()?.addEventListener('keydown', press)
+    document.addEventListener('keydown', press)
+    inside()
+    editor.on('canvas:frame:load', inside)
+    return () => document.removeEventListener('keydown', press)
+  }, [ready])
+
   // A crash or a closed browser must not cost the work: unsaved changes are kept in this browser every few seconds.
   // A backup still waiting for an answer is not overwritten.
   useEffect(() => {
@@ -352,7 +381,8 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
         const release = state.releases?.find((r: { id: string }) => r.id === json.releaseId)
         if (!release || release.status === 'building') continue
         if (release.status === 'failed') throw new Error(`Đăng không thành công, website cũ vẫn giữ nguyên. ${String(release.error ?? '').slice(0, 300)}`)
-        setNote({ text: 'Website đã cập nhật.' })
+        // Sent is not the same as seen: GitHub needs a minute or two, and the bell tells when visitors have it.
+        setNote({ text: state.online === false ? 'Đã gửi lên mạng. Chuông sẽ báo khi web hiện bản mới, thường sau 1–2 phút.' : 'Website đã cập nhật.' })
         break
       }
     } catch (e) {
@@ -484,55 +514,104 @@ export function StudioClient({ page, snapshot, userCanPublish }: Props) {
     window.location.reload()
   }
 
-  const button = (label: string, onClick: () => void, disabled = false) => (
-    <button type="button" disabled={!ready || disabled} onClick={onClick}>{label}</button>
+  const button = (label: string, onClick: () => void, disabled = false, look = '') => (
+    <button type="button" className={look} disabled={!ready || disabled} onClick={onClick}>{label}</button>
   )
+  const icon = (label: string, path: string, onClick: () => void) => (
+    <button type="button" className="dd-studio__icon" aria-label={label} title={label} disabled={!ready} onClick={onClick}>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
+    </button>
+  )
+  /** In the "Thêm" menu, which closes once something in it was chosen. */
+  const item = (label: string, onClick: () => void) => button(label, () => {
+    if (more.current) more.current.open = false
+    onClick()
+  })
+
+  // The "Thêm" menu closes on a click anywhere else, and with Escape.
+  useEffect(() => {
+    const close = (event: Event) => {
+      const menu = more.current
+      if (!menu?.open) return
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !menu.contains(event.target as Node)) menu.open = false
+    }
+    // A click on the page being built happens in another document: this one only loses the focus.
+    const away = () => more.current && (more.current.open = false)
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    window.addEventListener('blur', away)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', close)
+      window.removeEventListener('blur', away)
+    }
+  }, [])
 
   return (
     <div className="dd-studio">
       <div className="dd-studio__bar">
-        <a href="/admin">← Quản trị</a>
-        <strong>{page.title}</strong>
-        <span>{status === 'published' ? 'Đã duyệt' : 'Nháp'}</span>
-        <label>
-          Đầu trang{' '}
-          <select value={header} disabled={!ready} onChange={(e) => changeHeader(e.target.value)}>
-            {HEADERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        </label>
+        <a href="/admin">← Trang chính</a>
+        <strong className="dd-studio__title" title={page.title}>{page.title}</strong>
+        <span className="dd-studio__state">{status === 'published' ? 'Đã duyệt' : 'Nháp'}</span>
         <span className="dd-studio__gap" />
+        <span className="dd-studio__group" role="group" aria-label="Cỡ màn hình">
+          {DEVICES.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              aria-pressed={device === d.id}
+              disabled={!ready}
+              onClick={() => {
+                editorRef.current!.Devices.select(d.id)
+                setDevice(d.id)
+              }}
+            >
+              {d.name}
+            </button>
+          ))}
+        </span>
+        <span className="dd-studio__gap" />
+        {icon('Hoàn tác', 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3', () => editorRef.current?.UndoManager.undo())}
+        {icon('Làm lại', 'm15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3', () => editorRef.current?.UndoManager.redo())}
         {separate ? (
           <>
             {(['vi', 'en'] as const).map((l) => (
               <button key={l} type="button" aria-pressed={locale === l} disabled={!ready} onClick={() => switchLocale(l)}>{l.toUpperCase()}</button>
             ))}
-            {button('Dùng chung bố cục', merge)}
           </>
         ) : (
-          <>
-            {button('Bản dịch EN', () => setRows(collectRows(editorRef.current!)))}
-            {button('Tách bố cục EN', split)}
-          </>
+          button('Bản dịch EN', () => setRows(collectRows(editorRef.current!)))
         )}
         {button('Xem thử', openPreview)}
-        {button('Lưu làm mẫu', saveTemplate)}
-        {button('Bản liên kết', linkedCopy)}
-        {button('Hoàn tác', () => editorRef.current?.UndoManager.undo())}
-        {button('Làm lại', () => editorRef.current?.UndoManager.redo())}
+        <details className="dd-studio__more" ref={more}>
+          <summary>Thêm</summary>
+          <div>
+            <label>
+              Đầu trang
+              <select value={header} disabled={!ready} onChange={(e) => changeHeader(e.target.value)}>
+                {HEADERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+            {item('Lưu làm mẫu', saveTemplate)}
+            {item('Bản liên kết', linkedCopy)}
+            {separate ? item('Dùng chung bố cục', merge) : item('Tách bố cục EN', split)}
+            {item('Phiên bản', showVersions)}
+          </div>
+        </details>
         {recoverable && button(`Lấy lại bản chưa lưu (${time(recoverable.at)})`, recover)}
         {recoverable && button('Bỏ bản đó', () => {
           if (!window.confirm('Bỏ hẳn bản chưa lưu? Không lấy lại được nữa.')) return
           localStorage.removeItem(backupKey)
           setRecoverable(null)
         })}
-        <button type="button" onClick={showVersions}>Phiên bản</button>
         {button('Lưu nháp', () => save(false), busy)}
-        {userCanPublish && button('Lưu & duyệt đăng', () => save(true), busy)}
+        {userCanPublish && button('Lưu & duyệt đăng', () => save(true), busy, 'dd-studio__main')}
         {userCanPublish && button('Đăng website', publish, busy || publishing)}
       </div>
       {note && <div className={`dd-studio__note${note.bad ? ' dd-studio__note--bad' : ''}`} role="status">{note.text}</div>}
       {versions && (
-        <ul className="dd-studio__versions">
+        <ul className="dd-studio__versions" aria-label="Phiên bản">
+          <li><strong>Phiên bản</strong><button type="button" onClick={() => setVersions(null)}>Đóng</button></li>
           {versions.map((v) => (
             <li key={v.id}>
               {time(v.updatedAt)} · {v.status === 'published' ? 'đã duyệt' : 'nháp'}

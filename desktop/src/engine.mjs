@@ -144,6 +144,7 @@ export class Engine {
     await this.#startDatabase()
     this.onStatus('Đang mở trang quản trị…')
     await Promise.all([this.#startAdmin(), this.#startSite()])
+    await this.#searchAnyCase()
     await this.#openContent()
   }
 
@@ -373,6 +374,30 @@ export class Engine {
     }
   }
 
+  /**
+   * The database compares bytes, so "HOẠT" would not find "hoạt". The columns that the lists search in get a rule that
+   * knows every alphabet. Done here and not in the admin's own setup: it changes no content and no saved version.
+   */
+  async #searchAnyCase() {
+    const pg = await this.pg()
+    const client = new pg.Client({ connectionString: this.databaseUrl })
+    client.on('error', () => {})
+    await client.connect()
+    try {
+      const { rows } = await client.query(
+        `select table_name as t, column_name as c, format_type(a.atttypid, a.atttypmod) as type
+         from information_schema.columns
+         join pg_attribute a on a.attrelid = format('public.%I', table_name)::regclass and a.attname = column_name
+         join pg_class r on r.oid = a.attrelid and r.relkind = 'r'
+         where table_schema = 'public' and collation_name is null and data_type in ('character varying', 'text')
+           and column_name ~ '^(version_)?(title|filename|alt|author|name)$'`,
+      )
+      for (const { t, c, type } of rows) await client.query(`alter table public."${t}" alter column "${c}" type ${type} collate pg_catalog.pg_c_utf8`)
+    } finally {
+      await client.end()
+    }
+  }
+
   async isEmpty() {
     const pg = await this.pg()
     const client = new pg.Client({ connectionString: this.databaseUrl })
@@ -412,6 +437,7 @@ export class Engine {
     }, wait)
   }
   keepMine = () => this.#exclusive(() => this.store.keepMine())
+  copyTo = (file) => this.#exclusive(() => this.store.copyTo(file), 120_000)
 
   // ---- processes ---------------------------------------------------------------------------------------------
 

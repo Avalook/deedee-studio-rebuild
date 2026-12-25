@@ -19,6 +19,8 @@ export async function StudioView({ initPageResult, params }: AdminViewServerProp
   if (page.engine !== 'grapes') redirect(`/editor/${id}`)
 
   const snapshot = await buildSnapshot(req.payload, { draft: true, releaseId: 'studio', allMedia: true })
+  // The words of every post are most of what would be sent, and only the page that lays out a post shows them.
+  if (!String(page.kind ?? '').endsWith('-template')) snapshot.posts = snapshot.posts.map((post) => ({ ...post, body: { vi: [] } }))
 
   return (
     <StudioClient

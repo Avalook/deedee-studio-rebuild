@@ -12,7 +12,7 @@ const tidy = (part, and) =>
 
 // Second copies of a page on the old site. /aboutus and /careers were drafts of /studio and /carrers;
 // /blog already forwarded to /news, and /explore was the blog's earlier name.
-const SAME_PAGE = { aboutus: 'studio', careers: 'carrers', activities: 'news', blog: 'news', explore: 'news' }
+export const SAME_PAGE = { aboutus: 'studio', careers: 'carrers', activities: 'news', blog: 'news', explore: 'news' }
 
 export async function legacyTarget(root, urlPath) {
   const parts = segments(urlPath)

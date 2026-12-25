@@ -1,5 +1,5 @@
 // RichBlock[] renderer. Text may carry **bold**, *italic* and [label](url); nothing else is interpreted.
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { safeUrl, type Ctx } from '../lib/ctx'
 import type { RichBlock } from '../types'
 import { Embed, Img, embedUrl } from './media'
@@ -22,18 +22,25 @@ export function inline(value: string): ReactNode[] {
   return out
 }
 
+/** Keeps the line breaks inside a paragraph. */
+const lines = (value: string): ReactNode[] =>
+  value.trim().split('\n').flatMap((line, i) => [...(i ? [<br key={`br${i}`} />] : []), <Fragment key={i}>{inline(line)}</Fragment>])
+
 export function Rich({ blocks, ctx, sizes = '100vw' }: { blocks: RichBlock[]; ctx: Ctx; sizes?: string }) {
   return (
     <>
       {blocks.map((b, i) => {
         if (b.type === 'heading') { const H = b.level === 3 ? 'h3' : 'h2'; return <H key={i}>{inline(b.text)}</H> }
         if (b.type === 'paragraph') {
+          // One box may hold several paragraphs: an empty line between them, or just a new line.
+          const parts = b.text.split(/\n\s*\n/).filter((part) => part.trim())
+          if (parts.length > 1) return <Fragment key={i}>{parts.map((part, n) => <p key={n}>{lines(part)}</p>)}</Fragment>
           const words = b.text.trim()
           // A paragraph that is one link to a page of this site ("Liên hệ DeeDee!") is a button, as on the live site.
           const button = /^\[[^\]]+\]\(\/(?!\/)[^)\s]*\)$/.test(words)
           // Imported Wix captions are a short paragraph right under the image: all bold, all italic, or without a full stop.
           const caption = !button && blocks[i - 1]?.type === 'image' && words.length < 200 && (/^(\*\*[\s\S]*\*\*|\*[^*]*\*)$/.test(words) || !/[.!?:…]\**$/.test(words))
-          return <p key={i} className={caption ? 'pa__cap' : button ? 'pa__cta' : undefined}>{inline(b.text)}</p>
+          return <p key={i} className={caption ? 'pa__cap' : button ? 'pa__cta' : undefined}>{lines(b.text)}</p>
         }
         if (b.type === 'list') return <ul key={i}>{b.items.map((item, n) => <li key={n}>{inline(item)}</li>)}</ul>
         if (b.type === 'image') {
