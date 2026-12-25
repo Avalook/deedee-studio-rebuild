@@ -53,7 +53,7 @@ jobs:
           if-no-files-found: error
       - name: Content to try it with
         working-directory: desktop
-        run: node test/make-seed.mjs "$RUNNER_TEMP/seed.git" && tar -czf ../seed.tgz -C "$RUNNER_TEMP" seed.git
+        run: node test/make-seed.mjs "$RUNNER_TEMP/seed.git" && tar -czf ../seed.tgz -C "$(cygpath -u "$RUNNER_TEMP")" seed.git
       - uses: actions/upload-artifact@v4
         with:
           name: seed
@@ -95,7 +95,7 @@ jobs:
       - name: Prepare
         run: |
           pnpm install --frozen-lockfile --filter deedee-rebuild-poc
-          tar -xzf seed/seed.tgz -C "$RUNNER_TEMP"
+          tar -xzf seed/seed.tgz -C "$(cygpath -u "$RUNNER_TEMP")"
           echo "DD_TEST_SEED=$(cygpath -m "$RUNNER_TEMP")/seed.git" >> "$GITHUB_ENV"
           echo "DD_TEST_SHOTS=$(cygpath -m "$RUNNER_TEMP")/shots" >> "$GITHUB_ENV"
       - name: Try

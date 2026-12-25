@@ -51,7 +51,8 @@ const until = async (what, check, ms = 40_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) if (await check()) return
   assert.fail(`${what}. App đã nói: ${JSON.stringify(await said().catch(() => []))}`)
 }
-const heard = (text) => until(`không thấy báo "${text}"`, async () => (await said()).some((s) => s.includes(text)))
+// Saving waits up to two minutes for a publish that is under way, so nobody can expect the answer sooner.
+const heard = (text) => until(`không thấy báo "${text}"`, async () => (await said()).some((s) => s.includes(text)), 125_000)
 const saved = (text) => sh('git', '-C', store, 'show', 'main:data/_posts_v_locales.jsonl').includes(text)
 const write = (title, target = page) =>
   target.evaluate(async (name) => {
